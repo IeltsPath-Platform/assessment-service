@@ -33,7 +33,9 @@ class GetPlacementResultUseCaseTest {
         when(attempts.findByIdAndUserId(id, user)).thenReturn(Optional.of(attempt));
         when(results.findLatestCompletedByAttemptId(id)).thenReturn(Optional.of(new AssessmentResult(resultId, id, 1,
                 AssessmentResult.COMPLETED, 3.0, now, PlacementPool.BAND_0_3, 6.5, true)));
-        when(grading.skillBands(id, resultId)).thenReturn(java.util.Map.of(Skill.LISTENING, 6.5));
+        // A result graded before the skill bands followed the pool kept Listening at 6.5.
+        when(grading.skillBands(id, resultId)).thenReturn(new java.util.EnumMap<>(java.util.Map.of(
+                Skill.LISTENING, 6.5, Skill.WRITING, 2.5)));
         when(report.sections(id, resultId)).thenReturn(List.of());
 
         PlacementResult result = new GetPlacementResultUseCase(attempts, results, grading, report).execute(user, id);
@@ -42,5 +44,7 @@ class GetPlacementResultUseCaseTest {
         assertThat(result.ceiling()).isEqualTo(3.0);
         assertThat(result.reachedCeiling()).isTrue();
         assertThat(result.partial()).isTrue();
+        assertThat(result.skills()).containsExactly(new PlacementResult.SkillBand(Skill.LISTENING, 3.0, true),
+                new PlacementResult.SkillBand(Skill.WRITING, 2.5, false));
     }
 }

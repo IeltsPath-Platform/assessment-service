@@ -1,5 +1,6 @@
 package com.ieltspath.assessment.domain.service;
 
+import com.ieltspath.assessment.domain.vo.PlacementPool;
 import com.ieltspath.assessment.domain.vo.Skill;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +41,33 @@ class PlacementBandCalculatorTest {
     void onlyListeningAndReadingAreConvertedFromCorrectAnswers() {
         assertThatThrownBy(() -> PlacementBandCalculator.bandForCorrect(Skill.WRITING, 5, 10))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BAND_0_3,10,10,3.0", "BAND_0_3,8,10,2.5", "BAND_0_3,6,10,2.0", "BAND_0_3,5,10,1.5",
+            "BAND_0_3,2,10,0.5", "BAND_0_3,0,10,0.0", "BAND_3_5,10,10,5.0", "BAND_3_5,8,10,4.0", "BAND_3_5,5,10,2.5",
+            "BAND_3_5,4,10,2.0"})
+    void onAnEasierExamTheShareCorrectIsSpreadOverZeroToItsCeilingWithNoFloor(PlacementPool pool, int correct,
+                                                                             int total, double band) {
+        assertThat(PlacementBandCalculator.bandForCorrect(Skill.READING, correct, total, pool)).isEqualTo(band);
+        assertThat(PlacementBandCalculator.bandForCorrect(Skill.LISTENING, correct, total, pool)).isEqualTo(band);
+    }
+
+    @Test
+    void theHardestExamAndAnAttemptWithoutAPoolKeepTheFortyQuestionTables() {
+        assertThat(PlacementBandCalculator.bandForCorrect(Skill.READING, 40, 40, PlacementPool.BAND_5_9)).isEqualTo(9.0);
+        assertThat(PlacementBandCalculator.bandForCorrect(Skill.READING, 7, 14, null)).isEqualTo(5.5);
+    }
+
+    @Test
+    void aGradedBandKeepsItsValueUpToTheCeilingAndIsMarkedWhenItReachesIt() {
+        assertThat(PlacementBandCalculator.withinPool(6.0, PlacementPool.BAND_0_3)).isEqualTo(3.0);
+        assertThat(PlacementBandCalculator.withinPool(2.5, PlacementPool.BAND_0_3)).isEqualTo(2.5);
+        assertThat(PlacementBandCalculator.withinPool(6.0, null)).isEqualTo(6.0);
+        assertThat(PlacementBandCalculator.atCeiling(3.0, PlacementPool.BAND_0_3)).isTrue();
+        assertThat(PlacementBandCalculator.atCeiling(2.5, PlacementPool.BAND_0_3)).isFalse();
+        assertThat(PlacementBandCalculator.atCeiling(9.0, PlacementPool.BAND_5_9)).isFalse();
+        assertThat(PlacementBandCalculator.atCeiling(9.0, null)).isFalse();
     }
 
     @ParameterizedTest

@@ -5,6 +5,7 @@ import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.domain.exception.AssessmentNotFoundException;
 import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
 import com.ieltspath.assessment.domain.repository.AssessmentResultRepository;
+import com.ieltspath.assessment.domain.service.PlacementBandCalculator;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,8 +49,13 @@ public class GetPlacementResultUseCase {
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài kiểm tra đầu vào."));
         var result = results.findLatestCompletedByAttemptId(attemptId)
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy kết quả bài thi."));
+        // Results graded before the skill bands followed the pool may hold a band above its ceiling: they read the same
+        // way as new ones, held at the ceiling and marked.
+        var pool = result.placementPool();
         var skills = grading.skillBands(attemptId, result.id()).entrySet().stream()
-                .map(entry -> new PlacementResult.SkillBand(entry.getKey(), entry.getValue()))
+                .map(entry -> new PlacementResult.SkillBand(entry.getKey(),
+                        PlacementBandCalculator.withinPool(entry.getValue(), pool),
+                        PlacementBandCalculator.atCeiling(entry.getValue(), pool)))
                 .toList();
         return new PlacementResult(attemptId, result.overallBand(), result.completedAt(), skills,
                 report.sections(attemptId, result.id()), attempt.getPlacementPool(),

@@ -14,7 +14,7 @@ import com.ieltspath.assessment.domain.vo.PlacementPool;
 public record PlacementResultResponse(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                                       List<Section> sections, PlacementPool pool, Double ceiling,
                                       boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback) {
-    public record SkillBand(String skill, double band) {}
+    public record SkillBand(String skill, double band, boolean atCeiling) {}
 
     public record Section(String skill, String title, List<Question> questions, List<Essay> essays) {}
 
@@ -37,7 +37,7 @@ public record PlacementResultResponse(UUID attemptId, Double overallBand, Instan
 
     public static PlacementResultResponse from(PlacementResult r) {
         return new PlacementResultResponse(r.attemptId(), r.overallBand(), r.completedAt(),
-                r.skills().stream().map(s -> new SkillBand(s.skill().name(), s.band())).toList(),
+                r.skills().stream().map(s -> new SkillBand(s.skill().name(), s.band(), s.atCeiling())).toList(),
                 r.sections().stream().map(PlacementResultResponse::section).toList(), r.pool(), r.ceiling(),
                 r.reachedCeiling(), r.partial(), r.speakingFeedback() == null ? null : new SpeakingFeedback(
                         r.speakingFeedback().summary(), r.speakingFeedback().criteria().stream()

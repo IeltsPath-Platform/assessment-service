@@ -1,12 +1,13 @@
 package com.ieltspath.assessment.domain.service;
 
+import com.ieltspath.assessment.domain.vo.PlacementPool;
 import com.ieltspath.assessment.domain.vo.Skill;
 
 import java.util.Collection;
 
 /**
  * Turns placement results into IELTS-style bands: Listening and Reading through the usual 40-question conversion
- * tables, then the mean of all skills.
+ * tables, or within the range of an easier pool, then the mean of all skills.
  */
 public final class PlacementBandCalculator {
     private static final int FULL_TEST_QUESTIONS = 40;
@@ -40,6 +41,33 @@ public final class PlacementBandCalculator {
     }
 
     /**
+     * Band of Listening or Reading on an exam of the given pool. The easier pools cannot show more than their ceiling,
+     * so their share of correct answers is spread over 0 to the ceiling (all correct on the 0-3 pool is 3.0, half is
+     * 1.5), with no floor. The 5-9 pool and an attempt without a pool use the 40-question tables.
+     */
+    public static double bandForCorrect(Skill skill, int correct, int total, PlacementPool pool) {
+        if (pool == null || pool == PlacementPool.BAND_5_9) return bandForCorrect(skill, correct, total);
+        if (skill != Skill.LISTENING && skill != Skill.READING) {
+            throw new IllegalArgumentException("Chỉ kỹ năng Listening và Reading được quy đổi từ số câu trả lời đúng.");
+        }
+        if (correct <= 0 || total <= 0) return 0.0;
+        return roundToHalf(pool.ceiling() * Math.min(correct, total) / total);
+    }
+
+    /**
+     * A band graded against the IELTS descriptors (Writing, Speaking) keeps its value up to the ceiling of the pool;
+     * the exam cannot show more than that. An attempt without a pool is not limited.
+     */
+    public static double withinPool(double band, PlacementPool pool) {
+        return pool == null ? band : Math.min(band, pool.ceiling());
+    }
+
+    /** True when the band is at the most the pool can show, so the learner may be above it. Never on the 5-9 pool. */
+    public static boolean atCeiling(double band, PlacementPool pool) {
+        return pool != null && pool != PlacementPool.BAND_5_9 && band >= pool.ceiling();
+    }
+
+    /**
      * Weight of a Writing task in the Writing band: Task 2 counts twice as much as Task 1, as in the IELTS test. A task
      * that is not marked {@code TASK_2} counts once.
      */
@@ -52,7 +80,11 @@ public final class PlacementBandCalculator {
         if (skillBands == null || skillBands.isEmpty()) {
             throw new IllegalArgumentException("Cần ít nhất một điểm band kỹ năng để tính điểm tổng.");
         }
-        double mean = skillBands.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
-        return Math.floor(mean * 2 + 0.5) / 2;
+        return roundToHalf(skillBands.stream().mapToDouble(Double::doubleValue).average().orElseThrow());
+    }
+
+    /** Nearest half band; a tie rounds up. */
+    private static double roundToHalf(double band) {
+        return Math.floor(band * 2 + 0.5) / 2;
     }
 }

@@ -28,7 +28,12 @@ public record PlacementResult(UUID attemptId, Double overallBand, Instant comple
         this(attemptId, overallBand, completedAt, skills, sections, pool, ceiling, reachedCeiling, partial, null);
     }
 
-    public record SkillBand(Skill skill, double band) {}
+    /** {@code atCeiling} is true when the band is the most the chosen exam can show, so the learner may be above it. */
+    public record SkillBand(Skill skill, double band, boolean atCeiling) {
+        public SkillBand(Skill skill, double band) {
+            this(skill, band, false);
+        }
+    }
 
     public record Section(Skill skill, String title, List<Question> questions, List<Essay> essays) {}
 

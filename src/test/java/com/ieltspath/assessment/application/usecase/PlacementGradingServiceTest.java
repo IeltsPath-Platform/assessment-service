@@ -117,9 +117,37 @@ class PlacementGradingServiceTest {
         when(jobs.submittedEssays(List.of(writing.id()))).thenReturn(Map.of());
         service().onSubmit(attempt);
         AssessmentResult result = savedResult();
-        assertThat(result.overallBand()).isEqualTo(3.0);
-        assertThat(result.uncappedBand()).isGreaterThan(3.0);
+        // Listening and Reading all correct are 3.0 on this exam, Writing was not sent: (3.0 + 3.0 + 0.0) / 3.
+        assertThat(result.overallBand()).isEqualTo(2.0);
+        // Without the pool's rules the same answers are 9.0, 9.0 and 0.0, above the ceiling.
+        assertThat(result.uncappedBand()).isEqualTo(6.0);
         assertThat(result.placementPool()).isEqualTo(com.ieltspath.assessment.domain.vo.PlacementPool.BAND_0_3);
+    }
+
+    @Test
+    void onAnEasierExamListeningAndReadingAreSpreadOverItsRangeAndSpeakingIsHeldAtItsCeiling() {
+        attempt = attempt(com.ieltspath.assessment.domain.vo.PlacementPool.BAND_0_3);
+        arrangeItems();
+        when(jobs.submittedEssays(List.of(writing.id()))).thenReturn(Map.of());
+
+        service(5.5).onSubmit(attempt);
+
+        // Listening right (3.0 of 3.0), Reading wrong (0.0), Writing not sent (0.0), Speaking 5.5 held at 3.0.
+        assertThat(savedSkillBands()).containsOnly(entry(Skill.LISTENING, 3.0), entry(Skill.READING, 0.0),
+                entry(Skill.WRITING, 0.0), entry(Skill.SPEAKING, 3.0));
+        assertThat(savedBand()).isEqualTo(1.5);
+    }
+
+    @Test
+    void theHardestExamKeepsTheFortyQuestionTablesAndTheGradedBands() {
+        attempt = attempt(com.ieltspath.assessment.domain.vo.PlacementPool.BAND_5_9);
+        arrangeItems();
+        when(jobs.submittedEssays(List.of(writing.id()))).thenReturn(Map.of());
+
+        service(5.5).onSubmit(attempt);
+
+        assertThat(savedSkillBands()).containsOnly(entry(Skill.LISTENING, 9.0), entry(Skill.READING, 0.0),
+                entry(Skill.WRITING, 0.0), entry(Skill.SPEAKING, 5.5));
     }
 
     @Test
