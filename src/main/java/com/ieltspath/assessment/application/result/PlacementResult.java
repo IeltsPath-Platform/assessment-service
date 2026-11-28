@@ -37,8 +37,8 @@ public record PlacementResult(UUID attemptId, Double overallBand, Instant comple
                            String explanation) {}
 
     /**
-     * {@code band} is null while the essay is not graded; {@code feedback} is null when it was graded without comments
-     * (no LLM reply, the default band, or no essay sent).
+     * {@code band} is null while the essay is being graded and when grading completed without a band; {@code feedback}
+     * is null then, when the essay was graded without comments, or when no essay was sent.
      */
     public record Essay(String task, Double band, boolean submitted, Feedback feedback) {}
 

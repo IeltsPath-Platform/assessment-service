@@ -37,18 +37,16 @@ class PlacementReportAssembler {
     private final AttemptResponseRepository responses;
     private final ItemResultRepository itemResults;
     private final GateEssayJobStore jobs;
-    private final PlacementGradingService grading;
     private final ObjectMapper json;
 
     PlacementReportAssembler(AttemptSectionRepository sections, AttemptItemRepository attemptItems,
                              AttemptResponseRepository responses, ItemResultRepository itemResults,
-                             GateEssayJobStore jobs, PlacementGradingService grading, ObjectMapper json) {
+                             GateEssayJobStore jobs, ObjectMapper json) {
         this.sections = sections;
         this.attemptItems = attemptItems;
         this.responses = responses;
         this.itemResults = itemResults;
         this.jobs = jobs;
-        this.grading = grading;
         this.json = json;
     }
 
@@ -120,11 +118,12 @@ class PlacementReportAssembler {
                 .map(AnswerSnapshot::answerSpec).map(spec -> spec.get("task"))
                 .map(String::valueOf).orElse(null);
         if (job == null) return new PlacementResult.Essay(task, 0.0, false, null);
-        if (!GradingJobStatus.COMPLETED.name().equals(job.status())) {
+        // No band while the essay is being graded, and none either when grading completed without one: the result's
+        // `partial` tells the two apart, and showing a default band would report a grade nobody gave.
+        if (!GradingJobStatus.COMPLETED.name().equals(job.status()) || job.band() == null) {
             return new PlacementResult.Essay(task, null, true, null);
         }
-        double band = (job.band() != null ? job.band() : grading.defaultWritingBand()).doubleValue();
-        return new PlacementResult.Essay(task, band, true, feedback(job.feedback()));
+        return new PlacementResult.Essay(task, job.band().doubleValue(), true, feedback(job.feedback()));
     }
 
     private PlacementResult.Feedback feedback(String raw) {

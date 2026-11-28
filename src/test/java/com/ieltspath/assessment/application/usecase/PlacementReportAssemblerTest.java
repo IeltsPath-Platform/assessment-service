@@ -33,7 +33,6 @@ class PlacementReportAssemblerTest {
     @Mock AttemptResponseRepository responses;
     @Mock ItemResultRepository itemResults;
     @Mock GateEssayJobStore jobs;
-    @Mock PlacementGradingService grading;
 
     private final ObjectMapper json = new ObjectMapper();
     private final UUID attemptId = UUID.randomUUID();
@@ -98,21 +97,40 @@ class PlacementReportAssemblerTest {
 
     @Test
     void anEssayGradedWithoutCommentsKeepsItsBandAndNoFeedback() {
+        PlacementResult.Essay essay = essayFor(new GateEssayJobStore.JobState(graded.id(), "COMPLETED",
+                new BigDecimal("6.5")));
+
+        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", 6.5, true, null));
+    }
+
+    @Test
+    void anEssayWhoseGradingCompletedWithoutABandHasNoBandRatherThanTheDefaultOne() {
+        PlacementResult.Essay essay = essayFor(new GateEssayJobStore.JobState(graded.id(), "COMPLETED", null,
+                "{\"summary\":\"Không dùng.\"}"));
+
+        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", null, true, null));
+    }
+
+    @Test
+    void anEssayStillBeingGradedHasNoBandEvenWhenOneIsAlreadyStored() {
+        PlacementResult.Essay essay = essayFor(new GateEssayJobStore.JobState(graded.id(), "PROCESSING",
+                new BigDecimal("6.0")));
+
+        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", null, true, null));
+    }
+
+    private PlacementResult.Essay essayFor(GateEssayJobStore.JobState job) {
         when(sections.findByAttemptId(attemptId)).thenReturn(List.of(
                 section(writing, 1, "{\"title\":\"Writing\",\"skill\":\"WRITING\"}")));
         when(attemptItems.findByAttemptId(attemptId)).thenReturn(List.of(graded));
         when(responses.findByAttemptItemIds(anyList())).thenReturn(List.of());
         when(itemResults.findByResultId(resultId)).thenReturn(List.of());
-        when(jobs.aiJobs(attemptId)).thenReturn(List.of(new GateEssayJobStore.JobState(graded.id(), "COMPLETED", null)));
-        when(grading.defaultWritingBand()).thenReturn(new BigDecimal("5.5"));
-
-        PlacementResult.Essay essay = assembler().sections(attemptId, resultId).get(0).essays().get(0);
-
-        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", 5.5, true, null));
+        when(jobs.aiJobs(attemptId)).thenReturn(List.of(job));
+        return assembler().sections(attemptId, resultId).get(0).essays().get(0);
     }
 
     private PlacementReportAssembler assembler() {
-        return new PlacementReportAssembler(sections, attemptItems, responses, itemResults, jobs, grading, json);
+        return new PlacementReportAssembler(sections, attemptItems, responses, itemResults, jobs, json);
     }
 
     private AttemptSection section(UUID id, int order, String snapshot) {

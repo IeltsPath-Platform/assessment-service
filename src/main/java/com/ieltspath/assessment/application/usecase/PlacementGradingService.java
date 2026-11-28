@@ -107,10 +107,6 @@ public class PlacementGradingService {
                 skillScores, speakingBand, defaultWritingBand, null, false);
     }
 
-    public BigDecimal defaultWritingBand() {
-        return defaultWritingBand;
-    }
-
     public boolean handles(UUID attemptId) {
         return attempts.findById(attemptId).map(a -> a.getAttemptType() == AttemptType.PLACEMENT).orElse(false);
     }
@@ -266,6 +262,8 @@ public class PlacementGradingService {
                 .collect(Collectors.toMap(AttemptSection::id, this::skillOf));
         Map<UUID, ItemResult> gradedByItem = itemResults.findByResultId(resultId).stream()
                 .collect(Collectors.toMap(ItemResult::attemptItemId, Function.identity()));
+        // Results that predate the score rows counted an essay graded without a band at the default band in their
+        // stored overall band, so the same rule replays it here.
         Map<UUID, BigDecimal> essayBands = new HashMap<>();
         jobs.aiJobs(attemptId).forEach(state -> essayBands.put(state.attemptItemId(),
                 state.band() != null ? state.band() : defaultWritingBand));

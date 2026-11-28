@@ -27,7 +27,7 @@ import java.util.List;
  * Grades queued essay jobs of topic, course and placement tests. Claiming and recording run in short transactions; the
  * quota and the LLM call run outside any transaction. A job that cannot be graded by the LLM (not configured, daily
  * limit, failure or unusable reply) fails and is replaced by a job for a human examiner; a placement essay instead
- * takes the default Writing band so the learner is never left waiting.
+ * completes without a band, so the learner is never left waiting and the result leaves Writing out as partial.
  */
 @Service
 public class GradeGateEssayJobUseCase {
