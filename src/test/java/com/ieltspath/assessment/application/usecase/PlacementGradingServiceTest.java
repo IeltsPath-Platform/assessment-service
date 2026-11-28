@@ -165,6 +165,22 @@ class PlacementGradingServiceTest {
     }
 
     @Test
+    void theAttemptIsLockedBeforeItIsReadSoWritingAndSpeakingCannotBothCreateTheFirstResult() {
+        arrangeItems();
+        when(attempts.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(results.findLatestForUpdateByAttemptId(attempt.getId())).thenReturn(Optional.empty());
+        when(jobs.aiJobs(attempt.getId())).thenReturn(List.of(
+                new GateEssayJobStore.JobState(writing.id(), "COMPLETED", new BigDecimal("7.0"))));
+
+        service().completeIfGraded(attempt.getId());
+
+        var order = inOrder(results, attempts);
+        order.verify(results).lockForAttempt(attempt.getId());
+        order.verify(attempts).findById(attempt.getId());
+        order.verify(results).findLatestForUpdateByAttemptId(attempt.getId());
+    }
+
+    @Test
     void anEssayJobWithoutBandIsNotGradedAndIsOmittedFromTheAverage() {
         arrangeItems();
         when(attempts.findById(attempt.getId())).thenReturn(Optional.of(attempt));
