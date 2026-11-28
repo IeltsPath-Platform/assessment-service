@@ -9,6 +9,17 @@ spring:
       - optional:configserver:${SPRING_CLOUD_CONFIG_URI:http://localhost:8888}
       - optional:file:./.env[.properties]
       - optional:file:../../.env[.properties]
+  cloud:
+    config:
+      # Never start on built-in defaults (localhost Redis, RabbitMQ, URLs): with fail-fast the optional
+      # configserver import above fails startup when the server cannot be reached. Retry rides out a
+      # config-server restart (~33 s). Tests and offline runs opt out with spring.cloud.config.enabled=false.
+      fail-fast: true
+      retry:
+        initial-interval: 1000
+        multiplier: 1.5
+        max-interval: 5000
+        max-attempts: 10
 assessment:
   ai-eval:
     daily-limit: ${ASSESSMENT_AI_EVAL_DAILY_LIMIT:100}
