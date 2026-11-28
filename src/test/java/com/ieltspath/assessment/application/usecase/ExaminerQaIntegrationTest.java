@@ -18,7 +18,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"assessment.qa.sample-rate=1.0", "app.auth.internal-jwt-issuer=urn:test:gateway"})
+@SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false",
+        "assessment.qa.sample-rate=1.0", "app.auth.internal-jwt-issuer=urn:test:gateway"})
 class ExaminerQaIntegrationTest extends ExaminerIntegrationSupport {
     @Test
     void finalizedEssayCreatesBlindQaSampleAndQualityAggregate() throws Exception {
