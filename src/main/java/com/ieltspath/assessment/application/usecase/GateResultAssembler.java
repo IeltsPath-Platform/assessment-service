@@ -43,6 +43,8 @@ public class GateResultAssembler {
     /** @return true when this call completed the result. */
     @Transactional
     public boolean completeIfGraded(UUID attemptId) {
+        // Several essays can finish together; only one of them may create the first result.
+        results.lockForAttempt(attemptId);
         var attempt = attempts.findById(attemptId).orElse(null);
         if (attempt == null || attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.COURSE_GATE
                 || results.findLatestForUpdateByAttemptId(attemptId).isPresent()) return false;

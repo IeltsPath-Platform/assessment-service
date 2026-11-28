@@ -151,6 +151,8 @@ public class PlacementGradingService {
     /** @return true when this call completed the result. */
     @Transactional
     public boolean completeIfGraded(UUID attemptId) {
+        // Writing and Speaking often finish together; only one of them may create the first result.
+        results.lockForAttempt(attemptId);
         var attempt = attempts.findById(attemptId).orElse(null);
         if (attempt == null || results.findLatestForUpdateByAttemptId(attemptId).isPresent()) return false;
         PlacementSpeakingGradeStore.Grade speakingGrade = speakingGrades == null ? null

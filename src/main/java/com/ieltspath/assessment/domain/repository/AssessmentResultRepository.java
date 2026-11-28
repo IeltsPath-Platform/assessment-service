@@ -15,4 +15,10 @@ public interface AssessmentResultRepository {
     Optional<AssessmentResult> findLatestForUpdateByAttemptId(UUID attemptId);
 
     Optional<AssessmentResult> findForUpdateById(UUID resultId);
+
+    /**
+     * Holds the attempt's result lock until the transaction ends. Unlike {@link #findLatestForUpdateByAttemptId}, it
+     * also blocks when the attempt has no result yet, so two writers cannot both create its first version.
+     */
+    void lockForAttempt(UUID attemptId);
 }
