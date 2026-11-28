@@ -1,15 +1,17 @@
 package com.ieltspath.assessment.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.assessment.application.port.PlacementWritingGradingStore;
-import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcPlacementWritingGradingStore;
+import com.ieltspath.assessment.application.port.EssayGradingStore;
+import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcEssayGradingStore;
+import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcGateEssayJobStore;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.events.assessment.PlacementWritingGradingCompletedV1;
-import com.ieltspath.events.assessment.PlacementWritingGradingRequestedV1;
+import com.ieltspath.events.assessment.EssayGradingCompletedV1;
+import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -24,19 +26,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
-/** Placement essays handed to Learning: the grading jobs move with the results, and a result counts only once. */
+/** Test essays handed to Learning: the grading jobs move with the results, and a result counts only once. */
 @Testcontainers(disabledWithoutDocker = true)
-class PlacementWritingGradingStoreIntegrationTest {
+class EssayGradingStoreIntegrationTest {
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine");
     static JdbcTemplate jdbc;
-    static PlacementWritingGradingStore store;
+    static EssayGradingStore store;
     static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
     @BeforeAll static void setup() {
         var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         Flyway.configure().dataSource(source).load().migrate();
         jdbc = new JdbcTemplate(source);
-        store = new JdbcPlacementWritingGradingStore(jdbc, JSON, mock(OutboxTraceContext.class));
+        store = new JdbcEssayGradingStore(jdbc, JSON, mock(OutboxTraceContext.class),
+                new JdbcGateEssayJobStore(new NamedParameterJdbcTemplate(source)));
     }
 
     @Test void handsTheQueuedEssayToLearningAndCompletesItWithLearningsGrade() {
@@ -53,7 +56,7 @@ class PlacementWritingGradingStoreIntegrationTest {
         assertEquals("PROCESSING", status(item));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM outbox_events WHERE event_type = ? AND aggregate_id = ?", Integer.class,
-                PlacementWritingGradingRequestedV1.EVENT_TYPE, attempt.toString()));
+                EssayGradingRequestedV1.EVENT_TYPE, attempt.toString()));
 
         store.record(UUID.randomUUID(), result(attempt, user, item, "GRADED", new BigDecimal("6.5")), now);
 
@@ -62,6 +65,10 @@ class PlacementWritingGradingStoreIntegrationTest {
                 "SELECT llm_band FROM grading_jobs WHERE idempotency_key = ?", BigDecimal.class, key(item))));
         assertTrue(jdbc.queryForObject("SELECT llm_feedback::text FROM grading_jobs WHERE idempotency_key = ?",
                 String.class, key(item)).contains("Clear position."));
+        // Learning's grade is kept for the comparison with an examiner, as a local grade is.
+        assertEquals(0, new BigDecimal("6.5").compareTo(jdbc.queryForObject("""
+                SELECT c.llm_band FROM essay_grade_comparisons c JOIN learner_submissions l ON l.id = c.submission_id
+                WHERE l.attempt_item_id = ?""", BigDecimal.class, item)));
     }
 
     @Test void aRedeliveredFailureDoesNotTakeTheEssayBackFromTheLocalGrader() {
@@ -89,18 +96,18 @@ class PlacementWritingGradingStoreIntegrationTest {
         return jdbc.queryForObject("SELECT status FROM grading_jobs WHERE idempotency_key = ?", String.class, key(item));
     }
 
-    private static PlacementWritingGradingRequestedV1 request(UUID attempt, UUID user, UUID item) {
-        return new PlacementWritingGradingRequestedV1(UUID.randomUUID(), PlacementWritingGradingRequestedV1.EVENT_TYPE,
-                Instant.now(), PlacementWritingGradingRequestedV1.SOURCE, new PlacementWritingGradingRequestedV1.Data(
-                attempt, user, List.of(new PlacementWritingGradingRequestedV1.Item(item, UUID.randomUUID(), "Discuss.",
+    private static EssayGradingRequestedV1 request(UUID attempt, UUID user, UUID item) {
+        return new EssayGradingRequestedV1(UUID.randomUUID(), EssayGradingRequestedV1.EVENT_TYPE,
+                Instant.now(), EssayGradingRequestedV1.SOURCE, new EssayGradingRequestedV1.Data(
+                attempt, user, List.of(new EssayGradingRequestedV1.Item(item, UUID.randomUUID(), "Discuss.",
                 "TASK_2", 250, new BigDecimal("6.0"), null, List.of(), "Cities grow."))));
     }
 
-    private static PlacementWritingGradingCompletedV1.Data result(UUID attempt, UUID user, UUID item, String status,
+    private static EssayGradingCompletedV1.Data result(UUID attempt, UUID user, UUID item, String status,
                                                                   BigDecimal band) {
-        var criteria = band == null ? List.<PlacementWritingGradingCompletedV1.Criterion>of()
-                : List.of(new PlacementWritingGradingCompletedV1.Criterion("TR", band, "Clear position."));
-        return new PlacementWritingGradingCompletedV1.Data(attempt, user, List.of(new PlacementWritingGradingCompletedV1.Item(
+        var criteria = band == null ? List.<EssayGradingCompletedV1.Criterion>of()
+                : List.of(new EssayGradingCompletedV1.Criterion("TR", band, "Clear position."));
+        return new EssayGradingCompletedV1.Data(attempt, user, List.of(new EssayGradingCompletedV1.Item(
                 item, status, band, band == null ? null : "Fair.", criteria, List.of(), band == null ? null : "WT2@1",
                 band == null ? "INVALID_GRADE" : null)));
     }

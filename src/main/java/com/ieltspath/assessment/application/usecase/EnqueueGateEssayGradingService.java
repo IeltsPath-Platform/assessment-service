@@ -46,6 +46,14 @@ public class EnqueueGateEssayGradingService {
         this.json = json;
     }
 
+    private com.ieltspath.assessment.application.service.EssayGradingDelegation essayGrading;
+
+    /** Hands the queued AI jobs to Learning's essay grader; absent, the local grader takes them. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEssayGrading(com.ieltspath.assessment.application.service.EssayGradingDelegation essayGrading) {
+        this.essayGrading = essayGrading;
+    }
+
     public static String aiKey(UUID attemptItemId) {
         return "gate-essay:" + attemptItemId + ":ai";
     }
@@ -85,6 +93,8 @@ public class EnqueueGateEssayGradingService {
         if (attempt.getAttemptType() == AttemptType.COURSE_GATE) {
             jobs.enqueueAi(submitted, attempt.getUserId());
             jobs.enqueueCourseHuman(essays, attempt.getUserId(), submitted);
+            // The AI grade of a course test is only a preview for the examiner, who sets the final band.
+            delegate(attempt);
             return;
         }
         if (submitted.isEmpty()) {
@@ -94,5 +104,10 @@ public class EnqueueGateEssayGradingService {
             return;
         }
         jobs.enqueueAi(submitted, attempt.getUserId());
+        delegate(attempt);
+    }
+
+    private void delegate(AssessmentAttempt attempt) {
+        if (essayGrading != null) essayGrading.delegate(attempt);
     }
 }

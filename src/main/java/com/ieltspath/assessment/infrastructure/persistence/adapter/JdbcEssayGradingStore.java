@@ -2,11 +2,11 @@ package com.ieltspath.assessment.infrastructure.persistence.adapter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.assessment.application.port.PlacementWritingGradingStore;
+import com.ieltspath.assessment.application.port.EssayGradingStore;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.events.assessment.PlacementWritingGradingCompletedV1;
-import com.ieltspath.events.assessment.PlacementWritingGradingRequestedV1;
+import com.ieltspath.events.assessment.EssayGradingCompletedV1;
+import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,15 +20,18 @@ import java.util.Map;
 import java.util.UUID;
 
 @Repository
-public class JdbcPlacementWritingGradingStore implements PlacementWritingGradingStore {
+public class JdbcEssayGradingStore implements EssayGradingStore {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final OutboxTraceContext traceContext;
+    private final com.ieltspath.assessment.application.port.GateEssayJobStore gateJobs;
 
-    public JdbcPlacementWritingGradingStore(JdbcTemplate jdbc, ObjectMapper json, OutboxTraceContext traceContext) {
+    public JdbcEssayGradingStore(JdbcTemplate jdbc, ObjectMapper json, OutboxTraceContext traceContext,
+                                 com.ieltspath.assessment.application.port.GateEssayJobStore gateJobs) {
         this.jdbc = jdbc;
         this.json = json;
         this.traceContext = traceContext;
+        this.gateJobs = gateJobs;
     }
 
     @Override
@@ -55,7 +58,7 @@ public class JdbcPlacementWritingGradingStore implements PlacementWritingGrading
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void delegate(PlacementWritingGradingRequestedV1 event, Instant now) {
+    public void delegate(EssayGradingRequestedV1 event, Instant now) {
         for (var item : event.data().items()) {
             jdbc.update("""
                     UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?
@@ -66,7 +69,7 @@ public class JdbcPlacementWritingGradingStore implements PlacementWritingGrading
             jdbc.update("""
                     INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,
                                               correlation_id,trace_context)
-                    VALUES (?,'PlacementWritingGrade',?,?,CAST(? AS JSONB),?,?,?)
+                    VALUES (?,'EssayGrade',?,?,CAST(? AS JSONB),?,?,?)
                     ON CONFLICT (id) DO NOTHING
                     """, event.eventId(), event.data().attemptId().toString(), event.eventType(),
                     json.writeValueAsString(event), Timestamp.from(event.occurredAt()), Correlation.current(),
@@ -82,21 +85,23 @@ public class JdbcPlacementWritingGradingStore implements PlacementWritingGrading
      */
     @Override
     @Transactional
-    public void record(UUID eventId, PlacementWritingGradingCompletedV1.Data result, Instant now) {
+    public void record(UUID eventId, EssayGradingCompletedV1.Data result, Instant now) {
         int first = jdbc.update("""
-                INSERT INTO consumed_placement_writing_events(event_id, attempt_id) VALUES (?, ?)
+                INSERT INTO consumed_essay_grading_events(event_id, attempt_id) VALUES (?, ?)
                 ON CONFLICT DO NOTHING
                 """, eventId, result.attemptId());
         if (first == 0) return;
         for (var item : result.items()) {
-            if (PlacementWritingGradingCompletedV1.GRADED.equals(item.status())) {
-                jdbc.update("""
+            if (EssayGradingCompletedV1.GRADED.equals(item.status())) {
+                List<UUID> completed = jdbc.query("""
                         UPDATE grading_jobs SET status = 'COMPLETED', llm_band = ?, llm_feedback = CAST(? AS JSONB),
                             prompt_version = ?, completed_at = ?, processing_started_at = NULL
                         WHERE idempotency_key = ? AND user_id = ? AND grading_mode = 'AI'
                           AND status IN ('QUEUED', 'PROCESSING')
-                        """, item.band(), feedback(item), item.promptVersion(), Timestamp.from(now),
-                        key(item.attemptItemId()), result.userId());
+                        RETURNING id
+                        """, (rs, row) -> rs.getObject("id", UUID.class), item.band(), feedback(item),
+                        item.promptVersion(), Timestamp.from(now), key(item.attemptItemId()), result.userId());
+                completed.forEach(gateJobs::recordComparison);
             } else {
                 jdbc.update("""
                         UPDATE grading_jobs SET status = 'QUEUED', processing_started_at = NULL
@@ -111,7 +116,7 @@ public class JdbcPlacementWritingGradingStore implements PlacementWritingGrading
     }
 
     /** The same JSON the local grader stores, so every reader of an essay job keeps working. */
-    private String feedback(PlacementWritingGradingCompletedV1.Item item) {
+    private String feedback(EssayGradingCompletedV1.Item item) {
         Map<String, Object> feedback = new LinkedHashMap<>();
         feedback.put("summary", item.summary());
         feedback.put("criteria", item.criteria().stream().map(criterion -> {

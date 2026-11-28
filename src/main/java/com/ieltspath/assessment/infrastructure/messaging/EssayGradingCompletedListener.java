@@ -1,9 +1,10 @@
 package com.ieltspath.assessment.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.assessment.application.port.PlacementWritingGradingStore;
+import com.ieltspath.assessment.application.port.EssayGradingStore;
+import com.ieltspath.assessment.application.usecase.GateResultAssembler;
 import com.ieltspath.assessment.application.usecase.PlacementGradingService;
-import com.ieltspath.events.assessment.PlacementWritingGradingCompletedV1;
+import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import org.slf4j.Logger;
@@ -19,14 +20,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Applies one Writing result idempotently and acks only after the result transaction commits. */
+/** Applies one essay grading result idempotently and acks only after the result transaction commits. */
 @Component
-public class PlacementWritingCompletedListener {
-    private static final Logger log = LoggerFactory.getLogger(PlacementWritingCompletedListener.class);
+public class EssayGradingCompletedListener {
+    private static final Logger log = LoggerFactory.getLogger(EssayGradingCompletedListener.class);
     private static final String FAILURE_HEADER = "x-assessment-failure";
     private final ObjectMapper json;
-    private final PlacementWritingGradingStore grades;
+    private final EssayGradingStore grades;
     private final PlacementGradingService grading;
+    private final GateResultAssembler gates;
     private final int maxAttempts;
     private com.ieltspath.assessment.application.port.DeletedUserStore deletedUsers;
 
@@ -35,20 +37,20 @@ public class PlacementWritingCompletedListener {
         this.deletedUsers = deletedUsers;
     }
 
-    public PlacementWritingCompletedListener(ObjectMapper json, PlacementWritingGradingStore grades,
-                                              PlacementGradingService grading,
-                                              @Value("${assessment.placement.writing-grading.max-delivery-attempts:5}") int maxAttempts) {
-        this.json = json; this.grades = grades; this.grading = grading; this.maxAttempts = maxAttempts;
+    public EssayGradingCompletedListener(ObjectMapper json, EssayGradingStore grades,
+                                              PlacementGradingService grading, GateResultAssembler gates,
+                                              @Value("${assessment.essay-grading.max-delivery-attempts:5}") int maxAttempts) {
+        this.json = json; this.grades = grades; this.grading = grading; this.gates = gates; this.maxAttempts = maxAttempts;
     }
 
-    @RabbitListener(queues = PlacementWritingCompletedMessagingConfig.QUEUE, ackMode = "MANUAL",
-            autoStartup = "${assessment.placement.writing-grading.consumer-enabled:true}")
+    @RabbitListener(queues = EssayGradingCompletedMessagingConfig.QUEUE, ackMode = "MANUAL",
+            autoStartup = "${assessment.essay-grading.consumer-enabled:true}")
     public void onMessage(Message message, Channel channel) throws IOException {
         long tag = message.getMessageProperties().getDeliveryTag();
-        PlacementWritingGradingCompletedV1 event;
+        EssayGradingCompletedV1 event;
         try {
-            event = json.readValue(message.getBody(), PlacementWritingGradingCompletedV1.class);
-            if (event.eventId() == null || !PlacementWritingGradingCompletedV1.EVENT_TYPE.equals(event.eventType())
+            event = json.readValue(message.getBody(), EssayGradingCompletedV1.class);
+            if (event.eventId() == null || !EssayGradingCompletedV1.EVENT_TYPE.equals(event.eventType())
                     || event.data() == null || event.data().attemptId() == null || event.data().userId() == null
                     || event.data().items().isEmpty()
                     || event.data().items().stream().anyMatch(item -> item.attemptItemId() == null
@@ -66,11 +68,12 @@ public class PlacementWritingCompletedListener {
                 return;
             }
             grades.record(event.eventId(), event.data(), java.time.Instant.now());
-            grading.completeIfGraded(event.data().attemptId());
+            if (grading.handles(event.data().attemptId())) grading.completeIfGraded(event.data().attemptId());
+            else gates.completeIfGraded(event.data().attemptId());
             channel.basicAck(tag, false);
         } catch (RuntimeException failure) {
             int attempt = previousFailures(message.getMessageProperties()) + 1;
-            log.warn("Placement Writing result failed: eventId={}, attempt={}, errorType={}", event.eventId(), attempt,
+            log.warn("Essay grading result failed: eventId={}, attempt={}, errorType={}", event.eventId(), attempt,
                     failure.getClass().getSimpleName());
             if (attempt >= maxAttempts) park(message, channel, "delivery attempts exhausted");
             else channel.basicNack(tag, false, false);
@@ -80,7 +83,7 @@ public class PlacementWritingCompletedListener {
     private static int previousFailures(MessageProperties properties) {
         List<Map<String, ?>> deaths = properties.getXDeathHeader();
         if (deaths == null) return 0;
-        return deaths.stream().filter(death -> PlacementWritingCompletedMessagingConfig.QUEUE.equals(death.get("queue"))
+        return deaths.stream().filter(death -> EssayGradingCompletedMessagingConfig.QUEUE.equals(death.get("queue"))
                 && "rejected".equals(death.get("reason")))
                 .mapToInt(death -> death.get("count") instanceof Number n ? n.intValue() : 0).sum();
     }
@@ -92,7 +95,7 @@ public class PlacementWritingCompletedListener {
                 .type(source.getType()).contentType(source.getContentType()).deliveryMode(2).headers(headers).build();
         try {
             channel.confirmSelect();
-            channel.basicPublish(PlacementWritingCompletedMessagingConfig.DLX, PlacementWritingCompletedMessagingConfig.DLQ,
+            channel.basicPublish(EssayGradingCompletedMessagingConfig.DLX, EssayGradingCompletedMessagingConfig.DLQ,
                     true, props, message.getBody());
             channel.waitForConfirmsOrDie(5_000);
             channel.basicAck(source.getDeliveryTag(), false);

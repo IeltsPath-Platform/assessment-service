@@ -145,10 +145,10 @@ public class PlacementGradingService {
         }
     }
 
-    private com.ieltspath.assessment.application.service.PlacementWritingDelegation writingDelegation;
+    private com.ieltspath.assessment.application.service.EssayGradingDelegation writingDelegation;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setWritingDelegation(com.ieltspath.assessment.application.service.PlacementWritingDelegation delegation) {
+    void setWritingDelegation(com.ieltspath.assessment.application.service.EssayGradingDelegation delegation) {
         this.writingDelegation = delegation;
     }
 
