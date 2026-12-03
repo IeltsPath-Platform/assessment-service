@@ -50,6 +50,7 @@ class InternalHumanReviewControllerTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockitoBean HumanReviewService service;
+    @MockitoBean com.ieltspath.assessment.application.usecase.GetHumanReviewRecordingUrlUseCase recordingUrl;
     @MockitoBean CurrentUserProvider currentUser;
 
     @Test

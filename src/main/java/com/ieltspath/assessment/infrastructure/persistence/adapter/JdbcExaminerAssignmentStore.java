@@ -124,6 +124,15 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void keepWaiting(UUID jobId) {
+        jdbc.update("""
+                UPDATE grading_jobs SET kept_waiting_at=COALESCE(kept_waiting_at,CURRENT_TIMESTAMP)
+                WHERE id=:id AND status IN ('QUEUED','PROCESSING')
+                """, new MapSqlParameterSource("id", jobId));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void assign(List<UUID> jobIds, UUID examinerId, boolean replacing) {
         if (jobIds.isEmpty()) return;
         var args = new MapSqlParameterSource("ids", jobIds).addValue("examiner", examinerId)
@@ -131,7 +140,7 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
         jdbc.update("""
                 UPDATE grading_jobs SET requested_examiner_id=:examiner,requested_at=CURRENT_TIMESTAMP,
                     assigned_examiner_id=NULL,claimed_at=NULL,examiner_changes=examiner_changes+:bump,
-                    overdue_notified_at=NULL,due_soon_notified_at=NULL
+                    overdue_notified_at=NULL,due_soon_notified_at=NULL,kept_waiting_at=NULL
                 WHERE id IN (:ids) AND grading_mode='HUMAN' AND status IN ('QUEUED','PROCESSING')
                 """, args);
         // The new examiner starts from nothing: the claim and the unfinished review of the previous one are dropped.
@@ -148,7 +157,8 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
         return jdbc.query("""
                 SELECT j.id,j.human_review_submission_id,j.skill,j.status,COALESCE(h.source,a.attempt_type) AS source,
                        j.requested_examiner_id,j.requested_at,j.examiner_changes,j.created_at,
-                       CASE WHEN j.status='COMPLETED' THEN h.band END AS band,j.completed_at
+                       CASE WHEN j.status='COMPLETED' THEN h.band END AS band,j.completed_at,j.auto_cancelled_at,
+                       j.overdue_notified_at,j.kept_waiting_at IS NOT NULL AS kept_waiting
                 FROM grading_jobs j
                 LEFT JOIN human_review_submissions h ON h.id=j.human_review_submission_id
                 LEFT JOIN learner_submissions l ON l.id=j.submission_id
@@ -162,7 +172,8 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
                 row.getString("skill"), row.getString("status"),
                 row.getString("source"), row.getObject("requested_examiner_id", UUID.class),
                 instant(row, "requested_at"), row.getInt("examiner_changes"), instant(row, "created_at"),
-                row.getBigDecimal("band"), instant(row, "completed_at")));
+                row.getBigDecimal("band"), instant(row, "completed_at"), instant(row, "auto_cancelled_at"),
+                instant(row, "overdue_notified_at"), row.getBoolean("kept_waiting")));
     }
 
     private static JobRef jobRef(ResultSet row, int index) throws SQLException {

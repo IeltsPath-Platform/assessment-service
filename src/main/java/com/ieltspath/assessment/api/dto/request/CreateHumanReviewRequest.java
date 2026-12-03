@@ -1,10 +1,16 @@
 package com.ieltspath.assessment.api.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
+import java.util.List;
 import java.util.UUID;
 
 public record CreateHumanReviewRequest(
@@ -13,12 +19,40 @@ public record CreateHumanReviewRequest(
         UUID learnerId,
         @NotNull UUID sourceSubmissionId,
         @NotNull Source source,
-        @NotBlank @Pattern(regexp = "TASK_[12]") String task,
+        /** WRITING (the default when left out) or SPEAKING. */
+        @Pattern(regexp = "WRITING|SPEAKING", message = "Kỹ năng chấm bài phải là WRITING hoặc SPEAKING.") String skill,
+        /** Writing only. */
+        @Pattern(regexp = "TASK_[12]", message = "Bài viết phải thuộc Task 1 hoặc Task 2.") String task,
         @NotNull JsonNode promptSnapshot,
-        @NotBlank String essay,
+        /** Writing only. */
+        String essay,
         @NotNull JsonNode rubric,
-        /** The examiner the learner chose to grade this essay. */
+        /** Speaking only: the answered questions, with where each recording is stored. */
+        @Size(max = 60, message = "Một bài Speaking có tối đa 60 bản ghi.") List<@Valid @NotNull Recording> recordings,
+        /** The examiner the learner chose to grade this answer. */
         @NotNull UUID examinerId
 ) {
     public enum Source { LESSON, PRACTICE }
+
+    /** One answer of a Speaking review; the object key is never shown to the examiner. */
+    public record Recording(@NotNull @PositiveOrZero Integer partNo, @NotNull @PositiveOrZero Integer questionNo,
+                            @NotBlank @Size(max = 2000) String question,
+                            @NotBlank @Size(max = 300) String objectKey,
+                            @NotNull @PositiveOrZero Long durationMs) {}
+
+    @JsonIgnore
+    public String resolvedSkill() {
+        return skill == null || skill.isBlank() ? "WRITING" : skill;
+    }
+
+    /** A Writing review needs its essay and task and no recordings; a Speaking review needs recordings and no essay. */
+    @JsonIgnore
+    @AssertTrue(message = "Bài viết cần có đề Task 1 hoặc Task 2 và nội dung bài viết; bài nói cần có bản ghi âm.")
+    public boolean isShapeValid() {
+        if ("SPEAKING".equals(resolvedSkill())) {
+            return recordings != null && !recordings.isEmpty()
+                    && (essay == null || essay.isBlank()) && task == null;
+        }
+        return task != null && essay != null && !essay.isBlank() && (recordings == null || recordings.isEmpty());
+    }
 }

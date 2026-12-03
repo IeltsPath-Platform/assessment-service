@@ -22,7 +22,10 @@ public interface HumanReviewStore {
      * when the same review had already been stored (a repeated request), so the learner is told once.
      */
     Optional<Completed> complete(UUID jobId, UUID examinerId, BigDecimal band, JsonNode criteria, List<String> errorCodes,
-                                 String feedback, JsonNode annotations);
+                                 String feedback, JsonNode annotations, JsonNode speakingDetail);
+
+    /** How many recordings a Speaking review job lists; empty when the job is not a Speaking review. */
+    Optional<Integer> recordingCountOf(UUID jobId);
 
     /** {@code sourceSubmissionId} is the learner's essay in Learning, the id the result is applied to. */
     record Completed(UUID learnerId, UUID reviewSubmissionId, UUID sourceSubmissionId, String skill) {}
@@ -30,16 +33,45 @@ public interface HumanReviewStore {
     /** The essay of a standalone review job, for checking the errors an examiner marked in it. */
     Optional<String> essay(UUID jobId);
 
+    /** WRITING or SPEAKING: what kind of answer a standalone review job grades; empty when the job is not one. */
+    Optional<String> skillOf(UUID jobId);
+
+    /**
+     * The recording of a Speaking review job that the examiner who holds the job may listen to, in the order the answers
+     * were listed. Empty when the job is not a Speaking review, is not held by this examiner, or has no such recording.
+     */
+    Optional<Recording> recordingFor(UUID jobId, UUID examinerId, int index);
+
+    record Recording(UUID learnerId, String objectKey) {}
+
     /** Keeps the examiner's unfinished review. Only the examiner who claimed the job, and only until it is completed. */
     void saveDraft(UUID jobId, UUID examinerId, JsonNode payload);
 
     /** The unfinished review of the examiner who claimed the job; empty when none was saved. */
     Optional<Draft> draft(UUID jobId, UUID examinerId);
 
-    record CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
-                        JsonNode promptSnapshot, String essay, JsonNode rubric, UUID examinerId) {}
+    /**
+     * {@code skill} is WRITING (essay and task are set) or SPEAKING (recordings are set, as a JSON array of
+     * {@code {partNo, questionNo, question, objectKey, durationMs}}).
+     */
+    record CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String skill, String task,
+                        JsonNode promptSnapshot, String essay, JsonNode rubric, JsonNode recordings, UUID examinerId) {
+        /** A Writing review. */
+        public CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
+                            JsonNode promptSnapshot, String essay, JsonNode rubric, UUID examinerId) {
+            this(requestId, learnerId, sourceSubmissionId, source, "WRITING", task, promptSnapshot, essay, rubric, null,
+                    examinerId);
+        }
+    }
     record Review(UUID requestId, UUID reviewSubmissionId, String status) {}
+    /** {@code speakingDetail} is what a Speaking examiner added to the bands (notes, per-question comments, summary); null otherwise. */
     record ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
-                        List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId) {}
+                        List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId,
+                        JsonNode speakingDetail) {
+        public ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
+                            List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId) {
+            this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId, null);
+        }
+    }
     record Draft(JsonNode payload, Instant savedAt) {}
 }

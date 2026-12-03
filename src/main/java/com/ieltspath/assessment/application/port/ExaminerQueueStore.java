@@ -32,11 +32,27 @@ public interface ExaminerQueueStore {
                       String source, String skill, String task, String status, String reason, UUID assignedExaminerId,
                       Instant claimedAt, Instant createdAt, long waitSeconds, boolean overdue,
                       UUID requestedExaminerId, boolean hasDraft) {}
-    /** {@code images} are the chart images of the prompt (Task 1), empty when the task has none. */
+    /**
+     * One answer of a Speaking review as the examiner sees it. The storage key is never part of it: the examiner asks for a
+     * signed URL by {@code index}, the position of the answer in the list.
+     */
+    record Recording(int index, int partNo, int questionNo, String question, long durationMs) {}
+
+    /**
+     * {@code images} are the chart images of the prompt (Task 1), empty when the task has none. A Speaking review has no
+     * {@code essay}: it lists its {@code recordings} instead.
+     */
     record Essay(UUID jobId, UUID attemptId, UUID attemptItemId, String prompt, String essay, String task,
-                 Object rubric, String source, List<PromptImage> images) {
+                 Object rubric, String source, List<PromptImage> images, String skill, List<Recording> recordings) {
         public Essay {
             images = images == null ? List.of() : List.copyOf(images);
+            recordings = recordings == null ? List.of() : List.copyOf(recordings);
+        }
+
+        /** An essay to grade: no recordings. */
+        public Essay(UUID jobId, UUID attemptId, UUID attemptItemId, String prompt, String essay, String task,
+                     Object rubric, String source, List<PromptImage> images) {
+            this(jobId, attemptId, attemptItemId, prompt, essay, task, rubric, source, images, "WRITING", List.of());
         }
         @Override public String toString() { return "Essay[jobId=" + jobId + "]"; }
     }

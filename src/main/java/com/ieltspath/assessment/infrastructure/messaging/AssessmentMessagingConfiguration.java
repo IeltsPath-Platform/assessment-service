@@ -4,6 +4,8 @@ import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.GradingCompletedTopology;
 import com.ieltspath.events.assessment.HumanReviewCompletedTopology;
 import com.ieltspath.events.assessment.GradingDueSoonTopology;
+import com.ieltspath.events.assessment.GradingExpiryRefundTopology;
+import com.ieltspath.events.assessment.GradingExpiryTopology;
 import com.ieltspath.events.assessment.GradingOverdueTopology;
 import com.ieltspath.events.assessment.GradingRequestedTopology;
 
@@ -38,6 +40,18 @@ public class AssessmentMessagingConfiguration {
     @Bean
     Declarables gradingOverdueTopology() {
         return GradingOverdueTopology.declarables(AssessmentMessaging.EXCHANGE);
+    }
+
+    /** Same reason, for the learner's "this review will be closed" and "was closed" notices. */
+    @Bean
+    Declarables gradingExpiryTopology() {
+        return GradingExpiryTopology.declarables(AssessmentMessaging.EXCHANGE);
+    }
+
+    /** Same reason, for Access's queue: a refund event published before Access ever started must still wait for it. */
+    @Bean
+    Declarables gradingExpiryRefundTopology() {
+        return GradingExpiryRefundTopology.declarables(AssessmentMessaging.EXCHANGE);
     }
 
     /** Same reason, and the same fixed exchange, for the examiner's "will be late soon" reminders. */

@@ -37,6 +37,9 @@ public interface ExaminerAssignmentStore {
      */
     void assign(List<UUID> jobIds, UUID examinerId, boolean replacing);
 
+    /** Records that the learner chose to keep waiting for the examiner of an open job. Repeating it changes nothing. */
+    void keepWaiting(UUID jobId);
+
     List<MyJob> listMine(UUID learnerId);
 
     record JobRef(UUID id, UUID learnerId, String status, UUID attemptId, UUID requestedExaminerId,
@@ -45,5 +48,6 @@ public interface ExaminerAssignmentStore {
     /** {@code reviewSubmissionId} is set for a standalone review (Practice, Lesson): how Learning finds the learner's job. */
     record MyJob(UUID id, UUID reviewSubmissionId, String skill, String status, String source, UUID requestedExaminerId,
                  Instant requestedAt, int examinerChanges, Instant createdAt, java.math.BigDecimal band,
-                 Instant completedAt) {}
+                 Instant completedAt, Instant autoCancelledAt, Instant overdueNotifiedAt,
+                 boolean keptWaiting) {}
 }

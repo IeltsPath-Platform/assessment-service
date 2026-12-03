@@ -8,7 +8,13 @@ import java.util.List;
  * the essay and written feedback.
  */
 public record CompleteHumanReviewCommand(BigDecimal band, List<Criterion> criteria, List<String> errorCodes,
-                                         List<Annotation> annotations, String feedback) {
+                                         List<Annotation> annotations, String feedback,
+                                         com.fasterxml.jackson.databind.JsonNode speakingDetail) {
+    public CompleteHumanReviewCommand(BigDecimal band, List<Criterion> criteria, List<String> errorCodes,
+                                      List<Annotation> annotations, String feedback) {
+        this(band, criteria, errorCodes, annotations, feedback, null);
+    }
+
     public record Criterion(String criterion, BigDecimal band, String comment) {}
 
     /** One error marked in the essay. {@code start} and {@code end} are UTF-16 offsets, {@code end} exclusive. */

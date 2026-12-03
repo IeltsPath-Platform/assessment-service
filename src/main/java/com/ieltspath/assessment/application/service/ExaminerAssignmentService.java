@@ -154,17 +154,53 @@ public class ExaminerAssignmentService {
                             : job.requestedAt().plus(ExaminerAssignmentPolicy.DEADLINE),
                     ExaminerAssignmentPolicy.canChoose(state, job.examinerChanges()),
                     Math.max(0, ExaminerAssignmentPolicy.MAX_CHANGES - job.examinerChanges()), job.createdAt(),
-                    job.band(), job.completedAt(), ExaminerAssignmentPolicy.canCancel(state, job.examinerChanges()));
+                    job.band(), job.completedAt(), ExaminerAssignmentPolicy.canCancel(state, job.examinerChanges()),
+                    cancelAt(job, state), job.autoCancelledAt() != null, job.keptWaiting());
         }).toList();
+    }
+
+    /**
+     * The learner, told the examiner is late, chooses to keep waiting for them. That is an answer: the review is then not
+     * closed for lack of one. It is only possible while the job is late, and choosing another examiner later clears it.
+     */
+    @Transactional
+    public MyJobView keepWaiting(UUID learnerId, UUID jobId) {
+        ExaminerAssignmentStore.JobRef job = store.lockJob(jobId)
+                .filter(found -> found.learnerId().equals(learnerId))
+                .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
+        if ("CANCELLED".equals(job.status())) throw new RevisionConflictException("Yêu cầu chấm bài này đã bị hủy.");
+        if (!ExaminerAssignmentPolicy.isOpen(job.status())) throw new RevisionConflictException("Bài nộp này đã được chấm xong.");
+        if (job.requestedExaminerId() == null || !ExaminerAssignmentPolicy.isOverdue(job.requestedAt(), Instant.now())) {
+            throw new RevisionConflictException("Bài này chưa quá hạn nên chưa cần chọn tiếp tục chờ.");
+        }
+        store.keepWaiting(job.id());
+        return mine(learnerId).stream().filter(view -> view.id().equals(jobId)).findFirst().orElseThrow();
+    }
+
+    /**
+     * When an open Mentor review nobody grades is closed by the system: 48 hours after the learner was told it is late (before
+     * that notice, 48 hours after it is due to be sent). Exam attempts are never closed that way, and neither is a review the
+     * learner chose to keep waiting for.
+     */
+    private static Instant cancelAt(ExaminerAssignmentStore.MyJob job, ExaminerAssignmentPolicy.State state) {
+        boolean open = state == ExaminerAssignmentPolicy.State.WAITING || state == ExaminerAssignmentPolicy.State.OVERDUE;
+        if (!open || job.reviewSubmissionId() == null || job.keptWaiting()) return null;
+        Instant noticeAt = job.overdueNotifiedAt() != null ? job.overdueNotifiedAt()
+                : job.requestedAt().plus(ExaminerAssignmentPolicy.DEADLINE);
+        return noticeAt.plus(ExaminerAssignmentPolicy.EXPIRES_AFTER_NOTICE);
     }
 
     /**
      * {@code reviewSubmissionId} is the review id Learning holds for a Practice or Lesson essay; null for exam attempts.
      * {@code band} and {@code completedAt} are set once the examiner finished a standalone review, so the learner's list of
      * graded essays needs no second call. {@code canCancel} is true for a late job whose examiner can no longer be changed.
+     * {@code cancelAt} is when an open Mentor review is closed if nothing changes (null for an exam attempt, and once the job
+     * is closed, and when the learner chose to keep waiting); {@code autoCancelled} tells a review the system closed from one
+     * the learner gave up; {@code keptWaiting} is true once the learner chose to keep waiting for the examiner.
      */
     public record MyJobView(UUID id, UUID reviewSubmissionId, String skill, String source,
                             ExaminerAssignmentPolicy.State state, UUID examinerId, Instant requestedAt, Instant deadline,
                             boolean canChoose, int changesLeft, Instant createdAt, java.math.BigDecimal band,
-                            Instant completedAt, boolean canCancel) {}
+                            Instant completedAt, boolean canCancel, Instant cancelAt, boolean autoCancelled,
+                            boolean keptWaiting) {}
 }

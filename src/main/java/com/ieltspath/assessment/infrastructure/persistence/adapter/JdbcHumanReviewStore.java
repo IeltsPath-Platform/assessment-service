@@ -20,6 +20,7 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,10 +39,10 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     public Review create(CreateReview review) {
         UUID id = UUID.randomUUID();
         List<UUID> inserted = jdbc.query("""
-                INSERT INTO human_review_submissions(id,request_id,learner_id,source_submission_id,source,task,
-                    prompt_snapshot,essay_text,rubric_snapshot)
-                VALUES (:id,:requestId,:learnerId,:sourceSubmissionId,:source,:task,CAST(:prompt AS jsonb),
-                    :essay,CAST(:rubric AS jsonb))
+                INSERT INTO human_review_submissions(id,request_id,learner_id,source_submission_id,source,skill,task,
+                    prompt_snapshot,essay_text,rubric_snapshot,recordings)
+                VALUES (:id,:requestId,:learnerId,:sourceSubmissionId,:source,:skill,:task,CAST(:prompt AS jsonb),
+                    :essay,CAST(:rubric AS jsonb),CAST(:recordings AS jsonb))
                 ON CONFLICT DO NOTHING RETURNING id
                 """, params(review, id), (row, index) -> row.getObject("id", UUID.class));
         if (inserted.isEmpty()) return resolveConflict(review);
@@ -49,11 +50,11 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
         jdbc.update("""
                 INSERT INTO grading_jobs(id,submission_id,human_review_submission_id,user_id,skill,grading_mode,
                     status,idempotency_key,reason,requested_examiner_id,requested_at)
-                VALUES (:jobId,NULL,:submissionId,:learnerId,'WRITING','HUMAN','QUEUED',:key,'HUMAN_CREDIT',
+                VALUES (:jobId,NULL,:submissionId,:learnerId,:skill,'HUMAN','QUEUED',:key,'HUMAN_CREDIT',
                     :examiner,CURRENT_TIMESTAMP)
                 """, new MapSqlParameterSource().addValue("jobId", UUID.randomUUID()).addValue("submissionId", id)
                 .addValue("learnerId", review.learnerId()).addValue("key", "human-review:" + review.requestId())
-                .addValue("examiner", review.examinerId()));
+                .addValue("skill", review.skill()).addValue("examiner", review.examinerId()));
         jdbc.update("INSERT INTO human_reviews(id,grading_job_id,status) VALUES (:id,:jobId,'QUEUED')",
                 new MapSqlParameterSource("id", UUID.randomUUID()).addValue("jobId", jobId(id)));
         return new Review(review.requestId(), id, "PENDING");
@@ -61,14 +62,14 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
 
     private Review resolveConflict(CreateReview review) {
         List<StoredRequest> byRequest = jdbc.query("""
-                SELECT id,request_id,learner_id,source_submission_id,source,task,prompt_snapshot::text AS prompt,
-                       essay_text,rubric_snapshot::text AS rubric
+                SELECT id,request_id,learner_id,source_submission_id,source,skill,task,prompt_snapshot::text AS prompt,
+                       essay_text,rubric_snapshot::text AS rubric,recordings::text AS recordings
                 FROM human_review_submissions WHERE request_id=:requestId
                 """, new MapSqlParameterSource("requestId", review.requestId()), (row, index) -> new StoredRequest(
                 row.getObject("id", UUID.class), row.getObject("request_id", UUID.class),
                 row.getObject("learner_id", UUID.class), row.getObject("source_submission_id", UUID.class),
-                row.getString("source"), row.getString("task"), row.getString("prompt"), row.getString("essay_text"),
-                row.getString("rubric")));
+                row.getString("source"), row.getString("skill"), row.getString("task"), row.getString("prompt"),
+                row.getString("essay_text"), row.getString("rubric"), row.getString("recordings")));
         if (!byRequest.isEmpty()) {
             StoredRequest stored = byRequest.getFirst();
             if (!same(stored, review)) throw new RevisionConflictException("Mã yêu cầu này đã được sử dụng cho một yêu cầu chấm bài khác.");
@@ -84,10 +85,13 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     private boolean same(StoredRequest stored, CreateReview request) {
         return stored.learnerId().equals(request.learnerId())
                 && stored.sourceSubmissionId().equals(request.sourceSubmissionId())
-                && stored.source().equals(request.source()) && stored.task().equals(request.task())
-                && stored.essay().equals(request.essay())
+                && stored.source().equals(request.source()) && stored.skill().equals(request.skill())
+                && Objects.equals(stored.task(), request.task())
+                && Objects.equals(stored.essay(), request.essay())
                 && jsonEquals(stored.prompt(), request.promptSnapshot())
-                && jsonEquals(stored.rubric(), request.rubric());
+                && jsonEquals(stored.rubric(), request.rubric())
+                && (stored.recordings() == null ? request.recordings() == null
+                    : request.recordings() != null && jsonEquals(stored.recordings(), request.recordings()));
     }
 
     private boolean jsonEquals(String stored, JsonNode requested) {
@@ -111,7 +115,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     public Optional<ReviewResult> find(UUID reviewId, UUID learnerId) {
         return jdbc.query("""
                 SELECT h.id,j.status,j.requested_examiner_id,h.band,h.criteria::text AS criteria,h.error_codes,h.feedback,
-                       h.annotations::text AS annotations
+                       h.annotations::text AS annotations,h.speaking_detail::text AS speaking_detail
                 FROM human_review_submissions h JOIN grading_jobs j ON j.human_review_submission_id=h.id
                 WHERE h.id=:id AND h.learner_id=:learnerId
                 """, new MapSqlParameterSource("id", reviewId).addValue("learnerId", learnerId), (row, index) -> {
@@ -123,9 +127,10 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
             try {
                 Array codes = row.getArray("error_codes");
                 String marked = row.getString("annotations");
+                String detail = row.getString("speaking_detail");
                 return new ReviewResult(row.getObject("id", UUID.class), status, row.getBigDecimal("band"),
                         json.readTree(row.getString("criteria")), codes(codes), row.getString("feedback"),
-                        marked == null ? null : json.readTree(marked), examiner);
+                        marked == null ? null : json.readTree(marked), examiner, detail == null ? null : json.readTree(detail));
             } catch (JsonProcessingException exception) {
                 throw new IllegalStateException("Stored human review criteria are invalid", exception);
             }
@@ -135,7 +140,8 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     @Override
     @Transactional
     public Optional<Completed> complete(UUID jobId, UUID examinerId, BigDecimal band, JsonNode criteria,
-                                        List<String> errorCodes, String feedback, JsonNode annotations) {
+                                        List<String> errorCodes, String feedback, JsonNode annotations,
+                                        JsonNode speakingDetail) {
         Job job = jdbc.query("""
                 SELECT human_review_submission_id,assigned_examiner_id,status,user_id,skill
                 FROM grading_jobs WHERE id=:id AND grading_mode='HUMAN' FOR UPDATE
@@ -146,7 +152,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 .stream().findFirst().orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
         if (job.submissionId() == null) throw new AssessmentNotFoundException("Không tìm thấy bài viết cần giám khảo chấm.");
         if ("COMPLETED".equals(job.status())) {
-            if (alreadyCompleted(job.submissionId(), band, criteria, errorCodes, feedback, annotations)) return Optional.empty();
+            if (alreadyCompleted(job.submissionId(), band, criteria, errorCodes, feedback, annotations, speakingDetail)) return Optional.empty();
             throw new RevisionConflictException("Bài chấm này đã được hoàn thành trước đó.");
         }
         // The learner gave the job up while the examiner was still writing: nothing is graded after that.
@@ -157,11 +163,12 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
         int changed = jdbc.update("""
                 UPDATE human_review_submissions SET band=:band,criteria=CAST(:criteria AS jsonb),
                     error_codes=CAST(:codes AS varchar[]),feedback=:feedback,annotations=CAST(:annotations AS jsonb),
-                    completed_at=CURRENT_TIMESTAMP
+                    speaking_detail=CAST(:detail AS jsonb),completed_at=CURRENT_TIMESTAMP
                 WHERE id=:id AND band IS NULL
                 """, new MapSqlParameterSource("band", band).addValue("criteria", criteria.toString())
                 .addValue("codes", stringArray(errorCodes)).addValue("feedback", feedback)
                 .addValue("annotations", annotations == null ? null : annotations.toString(), Types.VARCHAR)
+                .addValue("detail", speakingDetail == null ? null : speakingDetail.toString(), Types.VARCHAR)
                 .addValue("id", job.submissionId()));
         if (changed != 1) throw new RevisionConflictException("Bài chấm này đã được hoàn thành trước đó.");
         jdbc.update("UPDATE grading_jobs SET status='PROCESSING' WHERE id=:id AND status='QUEUED' AND assigned_examiner_id=:examiner",
@@ -185,14 +192,16 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     }
 
     private boolean alreadyCompleted(UUID submissionId, BigDecimal band, JsonNode criteria, List<String> errors,
-                                     String feedback, JsonNode annotations) {
+                                     String feedback, JsonNode annotations, JsonNode speakingDetail) {
         return Boolean.TRUE.equals(jdbc.query("""
                 SELECT band=:band AND criteria=CAST(:criteria AS jsonb) AND error_codes=CAST(:codes AS varchar[])
                     AND feedback=:feedback AND annotations IS NOT DISTINCT FROM CAST(:annotations AS jsonb)
+                    AND speaking_detail IS NOT DISTINCT FROM CAST(:detail AS jsonb)
                 FROM human_review_submissions WHERE id=:id
                 """, new MapSqlParameterSource("band", band).addValue("criteria", criteria.toString())
                 .addValue("codes", stringArray(errors)).addValue("feedback", feedback)
                 .addValue("annotations", annotations == null ? null : annotations.toString(), Types.VARCHAR)
+                .addValue("detail", speakingDetail == null ? null : speakingDetail.toString(), Types.VARCHAR)
                 .addValue("id", submissionId),
                 (row, index) -> row.getBoolean(1)).stream().findFirst().orElse(false));
     }
@@ -205,7 +214,42 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 JOIN human_review_submissions h ON h.id=j.human_review_submission_id
                 WHERE j.id=:id AND j.grading_mode='HUMAN'
                 """, new MapSqlParameterSource("id", jobId), (row, index) -> row.getString("essay_text"))
-                .stream().findFirst();
+                .stream().filter(Objects::nonNull).findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> skillOf(UUID jobId) {
+        return jdbc.query("""
+                SELECT h.skill FROM grading_jobs j
+                JOIN human_review_submissions h ON h.id=j.human_review_submission_id
+                WHERE j.id=:id AND j.grading_mode='HUMAN'
+                """, new MapSqlParameterSource("id", jobId), (row, index) -> row.getString("skill")).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Integer> recordingCountOf(UUID jobId) {
+        return jdbc.query("""
+                SELECT jsonb_array_length(h.recordings) AS total FROM grading_jobs j
+                JOIN human_review_submissions h ON h.id=j.human_review_submission_id
+                WHERE j.id=:id AND j.grading_mode='HUMAN' AND h.skill='SPEAKING'
+                """, new MapSqlParameterSource("id", jobId), (row, index) -> row.getInt("total")).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Recording> recordingFor(UUID jobId, UUID examinerId, int index) {
+        if (index < 0) return Optional.empty();
+        return jdbc.query("""
+                SELECT h.learner_id, h.recordings->:index->>'objectKey' AS object_key
+                FROM grading_jobs j JOIN human_review_submissions h ON h.id=j.human_review_submission_id
+                WHERE j.id=:id AND j.grading_mode='HUMAN' AND h.skill='SPEAKING'
+                  AND j.assigned_examiner_id=:examiner AND j.status<>'CANCELLED'
+                """, new MapSqlParameterSource("id", jobId).addValue("examiner", examinerId).addValue("index", index),
+                (row, rowIndex) -> row.getString("object_key") == null ? null
+                        : new Recording(row.getObject("learner_id", UUID.class), row.getString("object_key")))
+                .stream().filter(Objects::nonNull).findFirst();
     }
 
     @Override
@@ -273,9 +317,10 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     private MapSqlParameterSource params(CreateReview review, UUID id) {
         return new MapSqlParameterSource().addValue("id", id).addValue("requestId", review.requestId())
                 .addValue("learnerId", review.learnerId()).addValue("sourceSubmissionId", review.sourceSubmissionId())
-                .addValue("source", review.source()).addValue("task", review.task())
+                .addValue("source", review.source()).addValue("skill", review.skill()).addValue("task", review.task())
                 .addValue("prompt", write(review.promptSnapshot())).addValue("essay", review.essay())
-                .addValue("rubric", write(review.rubric()));
+                .addValue("rubric", write(review.rubric()))
+                .addValue("recordings", review.recordings() == null ? null : write(review.recordings()), Types.VARCHAR);
     }
 
     private String write(JsonNode node) {
@@ -301,6 +346,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     }
 
     private record StoredRequest(UUID id, UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source,
-                                 String task, String prompt, String essay, String rubric) {}
+                                 String skill, String task, String prompt, String essay, String rubric,
+                                 String recordings) {}
     private record Job(UUID submissionId, UUID examinerId, String status, UUID learnerId, String skill) {}
 }
