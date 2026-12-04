@@ -18,6 +18,8 @@ import static com.tngtech.archunit.library.freeze.FreezingArchRule.freeze;
 
 @AnalyzeClasses(packagesOf = ArchitectureTest.class, importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
+    private static final String DESCRIPTION_NO_PERSISTENCE = "application and domain do not use JDBC or EntityManager";
+
     @ArchTest
     static void respectArchitecture(JavaClasses importedClasses) {
         rulesFor("com.ieltspath.assessment").forEach(rule -> freeze(rule).check(importedClasses));
@@ -36,6 +38,7 @@ class ArchitectureTest {
                 dependencyRule(root, "api", "API does not access persistence or Spring Data repositories", target ->
                         projectPersistence(target) || springDataRepository(target)
                                 || target.isAssignableTo("org.springframework.data.repository.Repository")),
+                persistenceRule(root),
                 classes().that().resideInAPackage(root + "..")
                         .should(onlyUseInInfrastructure(root, ArchitectureTest::messagingClient, "AMQP templates"))
                         .as("AMQP templates are used only in infrastructure").allowEmptyShould(true),
@@ -45,6 +48,25 @@ class ArchitectureTest {
                 dependencyRule(root, "", "Supabase SDK and storage provider internals stay in common-storage", target ->
                         inPackage(target, "io.github.jan.supabase") || inPackage(target, "com.supabase")
                                 || inPackage(target, "com.ieltspath.commonstorage.supabase")));
+    }
+
+    private static ArchRule persistenceRule(String root) {
+        return classes().that().resideInAnyPackage(root + ".application..", root + ".domain..")
+                .should(new ArchCondition<JavaClass>(DESCRIPTION_NO_PERSISTENCE) {
+                    @Override
+                    public void check(JavaClass source, ConditionEvents events) {
+                        source.getDirectDependenciesFromSelf().stream()
+                                .filter(dependency -> jdbcOrEntityManager(dependency.getTargetClass()))
+                                .forEach(dependency -> events.add(
+                                        SimpleConditionEvent.violated(source, dependency.getDescription())));
+                    }
+                }).as(DESCRIPTION_NO_PERSISTENCE).allowEmptyShould(true);
+    }
+
+    private static boolean jdbcOrEntityManager(JavaClass target) {
+        return inPackage(target, "org.springframework.jdbc")
+                || typeOrNested(target, "jakarta.persistence.EntityManager")
+                || typeOrNested(target, "javax.sql.DataSource");
     }
 
     private static ArchRule dependencyRule(String root, String layer, String description,

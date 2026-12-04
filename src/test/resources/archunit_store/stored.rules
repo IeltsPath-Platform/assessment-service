@@ -6,3 +6,4 @@ HTTP\ clients\ stay\ in\ infrastructure\ and\ client\ adapters\ use\ resilience=
 Supabase\ SDK\ and\ storage\ provider\ internals\ stay\ in\ common-storage=1441afe0-845a-4ef9-926e-a64b9c060834
 application\ does\ not\ depend\ on\ API\ or\ infrastructure=ad0ed3b1-e085-46b3-9984-dcc4cdcbd6ff
 domain\ depends\ only\ on\ domain\ and\ technical\ libraries=c05d4dd4-7b3e-428c-973e-aca50ac37afb
+application\ and\ domain\ do\ not\ use\ JDBC\ or\ EntityManager=bd8da4df-cf80-44ca-8081-1e929c24972a
