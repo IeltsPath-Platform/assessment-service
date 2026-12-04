@@ -3,9 +3,9 @@ package com.ieltspath.assessment.application.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.EssayGradingStore;
+import com.ieltspath.assessment.application.port.EssayGradingStore.Ungraded;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.events.assessment.EssayGradingRequestedV1;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,31 +16,43 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Asks Learning to grade placement essays with the grader of course and free practice. */
+/** Asks Learning to grade the essays of an attempt; an essay whose prompt Learning cannot use is moved on at once. */
 @Component
 public class EssayGradingDelegation {
     private final EssayGradingStore store;
     private final ObjectMapper json;
-    private final boolean enabled;
+    private final EssayGradingHandOver handOver;
 
-    public EssayGradingDelegation(EssayGradingStore store, ObjectMapper json,
-                                      @Value("${assessment.essay-grading.enabled:false}") boolean enabled) {
+    public EssayGradingDelegation(EssayGradingStore store, ObjectMapper json, EssayGradingHandOver handOver) {
         this.store = store;
         this.json = json;
-        this.enabled = enabled;
+        this.handOver = handOver;
     }
 
-    /** Call after the essay jobs are queued; essays whose prompt Learning cannot use stay with the local grader. */
+    /**
+     * Call after the essay jobs are queued. An essay without a stem, a task, or the chart facts of a Task 1 cannot be
+     * graded, so it goes straight to the rule for essays nobody graded, and the attempt is completed after the commit
+     * when that leaves nothing waiting.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void delegate(AssessmentAttempt attempt) {
-        if (!enabled) return;
         List<EssayGradingRequestedV1.Item> items = new ArrayList<>();
+        List<Ungraded> unusable = new ArrayList<>();
         for (var essay : store.queued(attempt.getId(), attempt.getUserId())) {
             var item = item(essay);
             if (item != null) items.add(item);
+            else unusable.add(new Ungraded(essay.jobId(), attempt.getUserId(), attempt.getId(), essay.attemptItemId(),
+                    essay.submissionId(), "INVALID_PROMPT"));
         }
-        if (items.isEmpty()) return;
         Instant now = Instant.now();
+        if (!unusable.isEmpty()) {
+            store.startWithoutLearning(unusable.stream().map(Ungraded::jobId).toList(), now);
+            unusable.forEach(handOver::handOver);
+        }
+        if (items.isEmpty()) {
+            if (!unusable.isEmpty()) handOver.completeAttemptAfterCommit(attempt.getId());
+            return;
+        }
         store.delegate(new EssayGradingRequestedV1(UUID.randomUUID(),
                 EssayGradingRequestedV1.EVENT_TYPE, now, EssayGradingRequestedV1.SOURCE,
                 new EssayGradingRequestedV1.Data(attempt.getId(), attempt.getUserId(), items)), now);

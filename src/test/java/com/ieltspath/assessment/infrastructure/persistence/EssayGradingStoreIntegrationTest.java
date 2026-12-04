@@ -71,7 +71,7 @@ class EssayGradingStoreIntegrationTest {
                 WHERE l.attempt_item_id = ?""", BigDecimal.class, item)));
     }
 
-    @Test void aRedeliveredFailureDoesNotTakeTheEssayBackFromTheLocalGrader() {
+    @Test void aFailedEssayIsReturnedToTheCallerOnceAndStaysWaitingForIt() {
         UUID user = UUID.randomUUID();
         UUID attempt = placementAttempt(user);
         UUID item = essay(user, attempt);
@@ -80,14 +80,49 @@ class EssayGradingStoreIntegrationTest {
         UUID eventId = UUID.randomUUID();
         var failed = result(attempt, user, item, "FAILED", null);
 
-        store.record(eventId, failed, now);
-        assertEquals("QUEUED", status(item));
-        // The local grader claims it again, then the same result arrives once more.
-        jdbc.update("UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = now() WHERE idempotency_key = ?",
-                key(item));
-        store.record(eventId, failed, now);
+        var ungraded = store.record(eventId, failed, now);
 
-        assertEquals("PROCESSING", status(item));
+        assertEquals(1, ungraded.size());
+        assertEquals(item, ungraded.getFirst().attemptItemId());
+        assertEquals("INVALID_GRADE", ungraded.getFirst().code());
+        assertEquals("PROCESSING", status(item), "the caller moves it on");
+        // The same result arriving once more is applied once.
+        assertTrue(store.record(eventId, failed, now).isEmpty());
+    }
+
+    @Test void aFailedEssayThatHasMovedOnIsNotReturnedAgain() {
+        UUID user = UUID.randomUUID();
+        UUID attempt = placementAttempt(user);
+        UUID item = essay(user, attempt);
+        Instant now = Instant.now();
+        store.delegate(request(attempt, user, item), now);
+        jdbc.update("UPDATE grading_jobs SET status = 'FAILED' WHERE idempotency_key = ?", key(item));
+
+        assertTrue(store.record(UUID.randomUUID(), result(attempt, user, item, "FAILED", null), now).isEmpty());
+        assertEquals("FAILED", status(item));
+    }
+
+    @Test void silentRequestsAreSentAgainWithTheSameRequestIdUntilTheLimitThenReportedAsExhausted() {
+        UUID user = UUID.randomUUID();
+        UUID attempt = placementAttempt(user);
+        UUID item = essay(user, attempt);
+        Instant start = Instant.now().minusSeconds(3600);
+        var request = request(attempt, user, item);
+        store.delegate(request, start);
+
+        assertEquals(0, store.resendSilent(start.minusSeconds(1), 3, start), "not waiting long enough yet");
+        assertEquals(1, store.resendSilent(start.plusSeconds(1), 3, start.plusSeconds(700)));
+        assertEquals(1, store.resendSilent(start.plusSeconds(701), 3, start.plusSeconds(1400)));
+        assertEquals(0, store.resendSilent(start.plusSeconds(1401), 3, start.plusSeconds(2100)), "sent three times already");
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND event_type = ?",
+                Integer.class, attempt.toString(), EssayGradingRequestedV1.EVENT_TYPE));
+        assertEquals(1, jdbc.queryForObject("SELECT count(DISTINCT payload->>'event_id') FROM outbox_events "
+                + "WHERE aggregate_id = ?", Integer.class, attempt.toString()));
+
+        assertTrue(store.exhausted(start.plusSeconds(100), 3).isEmpty(), "it was sent again recently");
+        var exhausted = store.exhausted(start.plusSeconds(1401), 3);
+        assertEquals(1, exhausted.size());
+        assertEquals("NO_ANSWER", exhausted.getFirst().code());
     }
 
     private static String key(UUID item) { return "gate-essay:" + item + ":ai"; }

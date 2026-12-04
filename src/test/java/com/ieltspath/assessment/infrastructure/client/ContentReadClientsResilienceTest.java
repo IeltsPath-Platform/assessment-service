@@ -40,15 +40,6 @@ class ContentReadClientsResilienceTest {
     }
 
     @Test
-    void rubricNotFoundKeepsItsUnavailableMappingWithoutRetry() {
-        ContentRubricClient client = new ContentRubricClient(RestClient.builder(), contentUrl, tokenProvider());
-
-        assertThrows(ContentUnavailableException.class, () -> client.getActive("WRITING"));
-
-        assertEquals(1, calls.get());
-    }
-
-    @Test
     void errorTypeNotFoundKeepsItsUnavailableMappingWithoutRetry() {
         ContentErrorTypeClient client = new ContentErrorTypeClient(RestClient.builder(), contentUrl, tokenProvider());
 

@@ -36,7 +36,6 @@ import static org.mockito.Mockito.when;
         "app.auth.internal-jwt-issuer=urn:test:gateway", "assessment.outbox.relay.enabled=true",
         "assessment.outbox.relay.poll-interval=PT0.5S",
         "assessment.examiner.overdue-notice.initial-delay=PT0S", "assessment.examiner.overdue-notice.poll-interval=PT1S",
-        "assessment.llm-grading.enabled=false", "assessment.llm-grading.daily-limit=100",
         "spring.rabbitmq.publisher-confirm-type=correlated", "spring.rabbitmq.publisher-returns=true",
         "spring.rabbitmq.template.mandatory=true"})
 class GradingOverdueBrokerIntegrationTest extends ExaminerIntegrationSupport {

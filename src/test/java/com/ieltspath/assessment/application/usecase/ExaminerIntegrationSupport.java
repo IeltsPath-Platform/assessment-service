@@ -2,7 +2,7 @@ package com.ieltspath.assessment.application.usecase;
 
 import com.ieltspath.assessment.application.command.*;
 import com.ieltspath.assessment.application.port.ContentPackageProvider;
-import com.ieltspath.assessment.application.port.EssayGradingPort;
+import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.assessment.domain.vo.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -31,8 +31,7 @@ import static org.mockito.Mockito.when;
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false",
-        "app.auth.internal-jwt-issuer=urn:test:gateway", "assessment.outbox.relay.enabled=false",
-        "assessment.llm-grading.enabled=false", "assessment.llm-grading.daily-limit=100"})
+        "app.auth.internal-jwt-issuer=urn:test:gateway", "assessment.outbox.relay.enabled=false"})
 abstract class ExaminerIntegrationSupport {
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine");
     private static final byte[] KEY = new byte[32];
@@ -48,7 +47,7 @@ abstract class ExaminerIntegrationSupport {
     @Autowired StartAssessmentAttemptUseCase start;
     @Autowired CreateLearnerSubmissionUseCase submissions;
     @Autowired SubmitAssessmentAttemptUseCase submit;
-    @Autowired GradeGateEssayJobUseCase gradeJobs;
+    @Autowired ApplyEssayGradingResultUseCase learningResults;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired com.ieltspath.assessment.application.port.GateEssayJobStore essayJobs;
@@ -56,8 +55,29 @@ abstract class ExaminerIntegrationSupport {
     @MockitoBean com.ieltspath.assessment.application.port.ErrorTypeCatalog errorTypes;
     @MockitoBean com.ieltspath.assessment.application.port.ExaminerDirectory examinerDirectory;
     @MockitoBean ContentPackageProvider content;
-    @MockitoBean EssayGradingPort grader;
     final UUID learner = UUID.randomUUID();
+
+    /** Learning's reply for the attempt's essays that are waiting for it: graded with a band, or failed with a code. */
+    void learningGrades(UUID attemptId, BigDecimal band, String summary,
+                        List<EssayGradingCompletedV1.Criterion> criteria, List<String> focus) {
+        reply(attemptId, items -> items.stream().map(id -> new EssayGradingCompletedV1.Item(id,
+                EssayGradingCompletedV1.GRADED, band, summary, criteria, focus, "WRITING_TASK_2@1+tplv3", null)).toList());
+    }
+
+    void learningFails(UUID attemptId, String failureCode) {
+        reply(attemptId, items -> items.stream().map(id -> new EssayGradingCompletedV1.Item(id,
+                EssayGradingCompletedV1.FAILED, null, null, List.of(), List.of(), null, failureCode)).toList());
+    }
+
+    private void reply(UUID attemptId, java.util.function.Function<List<UUID>, List<EssayGradingCompletedV1.Item>> items) {
+        List<UUID> waiting = jdbc.queryForList("""
+                SELECT ai.id FROM attempt_items ai JOIN attempt_sections s ON s.id = ai.attempt_section_id
+                JOIN learner_submissions ls ON ls.attempt_item_id = ai.id
+                JOIN grading_jobs gj ON gj.submission_id = ls.id
+                WHERE s.attempt_id = ? AND gj.grading_mode = 'AI' AND gj.status = 'PROCESSING'
+                """, UUID.class, attemptId);
+        learningResults.apply(UUID.randomUUID(), new EssayGradingCompletedV1.Data(attemptId, learner, items.apply(waiting)));
+    }
     final UUID examiner = UUID.randomUUID();
 
     /**

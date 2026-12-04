@@ -39,7 +39,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.auth.internal-jwt-issuer=urn:test:gateway", "assessment.outbox.relay.enabled=true",
         "assessment.outbox.relay.poll-interval=PT1H",
         "assessment.examiner.overdue-notice.initial-delay=PT1H", "assessment.examiner.overdue-notice.poll-interval=PT1H",
-        "assessment.llm-grading.enabled=false", "assessment.llm-grading.daily-limit=100",
         "spring.rabbitmq.publisher-confirm-type=correlated", "spring.rabbitmq.publisher-returns=true",
         "spring.rabbitmq.template.mandatory=true"})
 class GradingRequestedBrokerIntegrationTest extends ExaminerIntegrationSupport {

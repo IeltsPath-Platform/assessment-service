@@ -1,9 +1,7 @@
 package com.ieltspath.assessment.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.assessment.application.port.EssayGradingStore;
-import com.ieltspath.assessment.application.usecase.GateResultAssembler;
-import com.ieltspath.assessment.application.usecase.PlacementGradingService;
+import com.ieltspath.assessment.application.usecase.ApplyEssayGradingResultUseCase;
 import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
@@ -26,9 +24,7 @@ public class EssayGradingCompletedListener {
     private static final Logger log = LoggerFactory.getLogger(EssayGradingCompletedListener.class);
     private static final String FAILURE_HEADER = "x-assessment-failure";
     private final ObjectMapper json;
-    private final EssayGradingStore grades;
-    private final PlacementGradingService grading;
-    private final GateResultAssembler gates;
+    private final ApplyEssayGradingResultUseCase results;
     private final int maxAttempts;
     private com.ieltspath.assessment.application.port.DeletedUserStore deletedUsers;
 
@@ -37,10 +33,9 @@ public class EssayGradingCompletedListener {
         this.deletedUsers = deletedUsers;
     }
 
-    public EssayGradingCompletedListener(ObjectMapper json, EssayGradingStore grades,
-                                              PlacementGradingService grading, GateResultAssembler gates,
-                                              @Value("${assessment.essay-grading.max-delivery-attempts:5}") int maxAttempts) {
-        this.json = json; this.grades = grades; this.grading = grading; this.gates = gates; this.maxAttempts = maxAttempts;
+    public EssayGradingCompletedListener(ObjectMapper json, ApplyEssayGradingResultUseCase results,
+                                         @Value("${assessment.essay-grading.max-delivery-attempts:5}") int maxAttempts) {
+        this.json = json; this.results = results; this.maxAttempts = maxAttempts;
     }
 
     @RabbitListener(queues = EssayGradingCompletedMessagingConfig.QUEUE, ackMode = "MANUAL",
@@ -67,9 +62,7 @@ public class EssayGradingCompletedListener {
                 channel.basicAck(tag, false);
                 return;
             }
-            grades.record(event.eventId(), event.data(), java.time.Instant.now());
-            if (grading.handles(event.data().attemptId())) grading.completeIfGraded(event.data().attemptId());
-            else gates.completeIfGraded(event.data().attemptId());
+            results.apply(event.eventId(), event.data());
             channel.basicAck(tag, false);
         } catch (RuntimeException failure) {
             int attempt = previousFailures(message.getMessageProperties()) + 1;

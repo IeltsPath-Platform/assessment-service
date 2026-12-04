@@ -20,9 +20,3 @@ spring:
         multiplier: 1.5
         max-interval: 5000
         max-attempts: 10
-assessment:
-  ai-eval:
-    daily-limit: ${ASSESSMENT_AI_EVAL_DAILY_LIMIT:100}
-    min-within-half-band: ${ASSESSMENT_AI_EVAL_MIN_WITHIN_HALF_BAND:0.80}
-    min-qwk: ${ASSESSMENT_AI_EVAL_MIN_QWK:0.60}
-    quota-timezone: Asia/Ho_Chi_Minh

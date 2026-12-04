@@ -1,7 +1,6 @@
 package com.ieltspath.assessment.api.controller;
 
 import com.ieltspath.assessment.application.port.ExaminerQueueStore;
-import com.ieltspath.assessment.application.service.AiEvaluationReadService;
 import com.ieltspath.assessment.application.service.ExaminerQaService;
 import com.ieltspath.assessment.application.usecase.ClaimGradingJobUseCase;
 import com.ieltspath.assessment.application.usecase.GetJobEssayUseCase;
@@ -30,16 +29,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The new read routes of the review screens: only a content author may call them. */
-@WebMvcTest(controllers = {ExaminerQaController.class, ExaminerQualityController.class,
-        AiEvaluationReadController.class}, properties = "spring.cloud.config.enabled=false")
+@WebMvcTest(controllers = {ExaminerQaController.class, ExaminerQualityController.class}, properties = "spring.cloud.config.enabled=false")
 @Import(GradingControllerTest.MethodSecurityConfig.class)
 class ReviewReadsAuthorizationTest {
     static final String[] ROUTES = {
             "/api/assessments/qa-reviews/mine",
-            "/api/assessments/admin/examiner-quality",
-            "/api/assessments/admin/ai-gold-essays",
-            "/api/assessments/admin/ai-evaluations",
-            "/api/assessments/admin/ai-prompt-activations"};
+            "/api/assessments/admin/examiner-quality"};
 
     @Autowired MockMvc mvc;
     @MockitoBean CurrentUserProvider currentUser;
@@ -47,7 +42,6 @@ class ReviewReadsAuthorizationTest {
     @MockitoBean ClaimGradingJobUseCase claim;
     @MockitoBean GetJobEssayUseCase essay;
     @MockitoBean ExaminerQaService qa;
-    @MockitoBean AiEvaluationReadService reads;
 
     @ParameterizedTest
     @ValueSource(strings = {"CUSTOMER", "EXAMINER", "ADMIN"})
@@ -57,7 +51,7 @@ class ReviewReadsAuthorizationTest {
                     .SecurityMockMvcRequestPostProcessors.user("someone").roles(role)))
                     .andExpect(status().isForbidden());
         }
-        verifyNoInteractions(queue, qa, reads);
+        verifyNoInteractions(queue, qa);
     }
 
     @Test
@@ -71,27 +65,5 @@ class ReviewReadsAuthorizationTest {
         mvc.perform(get("/api/assessments/qa-reviews/mine")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isArray()).andExpect(jsonPath("$.totalElements").value(0));
         verify(queue).claimedQaBy(reviewer, 0, 20);
-    }
-
-    @Test
-    @WithMockUser(roles = "CONTENT_AUTHOR")
-    void listsPassTheirFiltersAndPagingOn() throws Exception {
-        when(reads.goldEssays(any(), any(Integer.class), any(Integer.class)))
-                .thenReturn(new AiEvaluationReadService.Page<>(List.of(), 1, 5, 0));
-        when(reads.evaluations(any(), any(Integer.class), any(Integer.class)))
-                .thenReturn(new AiEvaluationReadService.Page<>(List.of(), 2, 7, 0));
-        when(reads.activations()).thenReturn(List.of(
-                new AiEvaluationReadService.ActivationRow("TASK_1", null, null, null),
-                new AiEvaluationReadService.ActivationRow("TASK_2", "v3", UUID.randomUUID(), null)));
-
-        mvc.perform(get("/api/assessments/admin/ai-gold-essays?task=TASK_1&page=1&size=5"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.size").value(5));
-        verify(reads).goldEssays("TASK_1", 1, 5);
-        mvc.perform(get("/api/assessments/admin/ai-evaluations?page=2&size=7"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2));
-        verify(reads).evaluations(null, 2, 7);
-        mvc.perform(get("/api/assessments/admin/ai-prompt-activations"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].promptVersion").isEmpty())
-                .andExpect(jsonPath("$[1].promptVersion").value("v3"));
     }
 }
