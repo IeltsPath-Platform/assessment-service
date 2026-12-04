@@ -2,27 +2,27 @@ package com.ieltspath.assessment.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.usecase.ApplyEssayGradingResultUseCase;
+import com.ieltspath.events.messaging.DeadLetterParking;
 import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Applies one essay grading result idempotently and acks only after the result transaction commits. */
 @Component
 public class EssayGradingCompletedListener {
     private static final Logger log = LoggerFactory.getLogger(EssayGradingCompletedListener.class);
     private static final String FAILURE_HEADER = "x-assessment-failure";
+    private static final DeadLetterParking PARKING = new DeadLetterParking(
+            EssayGradingCompletedMessagingConfig.QUEUE, EssayGradingCompletedMessagingConfig.DLX,
+            EssayGradingCompletedMessagingConfig.DLQ, FAILURE_HEADER);
     private final ObjectMapper json;
     private final ApplyEssayGradingResultUseCase results;
     private final int maxAttempts;
@@ -54,7 +54,7 @@ public class EssayGradingCompletedListener {
                 throw new IllegalArgumentException("invalid Writing grading contract");
             }
         } catch (Exception invalid) {
-            park(message, channel, "contract violation");
+            PARKING.park(message, channel, "contract violation");
             return;
         }
         try {
@@ -65,36 +65,12 @@ public class EssayGradingCompletedListener {
             results.apply(event.eventId(), event.data());
             channel.basicAck(tag, false);
         } catch (RuntimeException failure) {
-            int attempt = previousFailures(message.getMessageProperties()) + 1;
+            int attempt = PARKING.previousFailures(message) + 1;
             log.warn("Essay grading result failed: eventId={}, attempt={}, errorType={}", event.eventId(), attempt,
                     failure.getClass().getSimpleName());
-            if (attempt >= maxAttempts) park(message, channel, "delivery attempts exhausted");
+            if (attempt >= maxAttempts) PARKING.park(message, channel, "delivery attempts exhausted");
             else channel.basicNack(tag, false, false);
         }
     }
 
-    private static int previousFailures(MessageProperties properties) {
-        List<Map<String, ?>> deaths = properties.getXDeathHeader();
-        if (deaths == null) return 0;
-        return deaths.stream().filter(death -> EssayGradingCompletedMessagingConfig.QUEUE.equals(death.get("queue"))
-                && "rejected".equals(death.get("reason")))
-                .mapToInt(death -> death.get("count") instanceof Number n ? n.intValue() : 0).sum();
-    }
-
-    private static void park(Message message, Channel channel, String reason) throws IOException {
-        MessageProperties source = message.getMessageProperties();
-        Map<String, Object> headers = new HashMap<>(source.getHeaders()); headers.put(FAILURE_HEADER, reason);
-        AMQP.BasicProperties props = new AMQP.BasicProperties.Builder().messageId(source.getMessageId())
-                .type(source.getType()).contentType(source.getContentType()).deliveryMode(2).headers(headers).build();
-        try {
-            channel.confirmSelect();
-            channel.basicPublish(EssayGradingCompletedMessagingConfig.DLX, EssayGradingCompletedMessagingConfig.DLQ,
-                    true, props, message.getBody());
-            channel.waitForConfirmsOrDie(5_000);
-            channel.basicAck(source.getDeliveryTag(), false);
-        } catch (IOException | java.util.concurrent.TimeoutException | InterruptedException failure) {
-            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
-            channel.basicNack(source.getDeliveryTag(), false, false);
-        }
-    }
 }
