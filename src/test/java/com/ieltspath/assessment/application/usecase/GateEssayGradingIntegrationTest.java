@@ -43,7 +43,7 @@ import static org.mockito.Mockito.*;
         "spring.cloud.config.enabled=false",
         "eureka.client.enabled=false",
         "app.auth.internal-jwt-issuer=urn:test:gateway",
-        "assessment.outbox.relay.enabled=false"
+        "app.outbox.relay.enabled=false"
 })
 class GateEssayGradingIntegrationTest {
     private static final byte[] INTERNAL_KEY = new byte[32];

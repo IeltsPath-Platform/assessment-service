@@ -5,6 +5,7 @@ import com.ieltspath.assessment.application.command.ItemResultInput;
 import com.ieltspath.assessment.application.command.KnowledgeJudgmentInput;
 import com.ieltspath.assessment.application.command.SaveGradingDetailsCommand;
 import com.ieltspath.assessment.application.result.AssessmentResultResult;
+import com.ieltspath.commonoutbox.OutboxRelay;
 import com.ieltspath.assessment.application.usecase.CreateAssessmentResultUseCase;
 import com.ieltspath.assessment.application.usecase.FinalizeAssessmentResultUseCase;
 import com.ieltspath.assessment.application.usecase.SaveAssessmentResultDetailsUseCase;
@@ -47,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "eureka.client.enabled=false",
         "app.auth.internal-jwt-issuer=urn:test:gateway",
         "app.auth.internal-jwt-secret=dGVzdC1vbmx5LWludGVybmFsLWp3dC1zaWduaW5nLWtleQ==",
-        "assessment.outbox.relay.enabled=false"
+        "app.outbox.relay.enabled=false"
 })
 class AssessmentOutboxIntegrationTest {
     @Container
