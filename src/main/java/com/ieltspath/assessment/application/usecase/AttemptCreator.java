@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.command.StartAssessmentAttemptCommand;
 import com.ieltspath.assessment.application.port.ContentPackageProvider;
+import com.ieltspath.assessment.application.port.PlacementAttemptLock;
 import com.ieltspath.assessment.application.result.AssessmentAttemptResult;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
@@ -20,7 +21,6 @@ import com.ieltspath.assessment.domain.vo.Skill;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,19 +39,19 @@ public class AttemptCreator {
     private final AttemptItemRepository items;
     private final AttemptItemKnowledgePointRepository knowledgeSnapshot;
     private final ObjectMapper json;
-    private final JdbcTemplate jdbc;
+    private final PlacementAttemptLock placementLock;
     private final int placementLimit;
 
     public AttemptCreator(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
                           AttemptItemRepository items, AttemptItemKnowledgePointRepository knowledgeSnapshot,
-                          ObjectMapper json, JdbcTemplate jdbc,
+                          ObjectMapper json, PlacementAttemptLock placementLock,
                           @org.springframework.beans.factory.annotation.Value("${assessment.placement.limit-per-24h:3}") int placementLimit) {
         this.attempts = attempts;
         this.sections = sections;
         this.items = items;
         this.knowledgeSnapshot = knowledgeSnapshot;
         this.json = json;
-        this.jdbc = jdbc;
+        this.placementLock = placementLock;
         this.placementLimit = placementLimit;
     }
 
@@ -84,8 +84,7 @@ public class AttemptCreator {
             throw new PackageNotAttemptableException("Thiếu thông tin định danh của gói đề thi.");
         }
         if (type == AttemptType.PLACEMENT) {
-            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {},
-                    "assessment-placement:" + command.userId());
+            placementLock.lockStartsOf(command.userId());
             long count = attempts.countPlacementAttemptsSince(command.userId(), Instant.now().minusSeconds(86400));
             if (count >= placementLimit) throw new com.ieltspath.assessment.domain.exception.PlacementLimitReachedException();
         }

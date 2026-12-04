@@ -252,6 +252,6 @@ class StartAssessmentAttemptUseCaseTest {
     private StartAssessmentAttemptUseCase useCase() {
         return new StartAssessmentAttemptUseCase(content,
                 new AttemptCreator(attempts, sections, items, knowledgeSnapshot, json,
-                        org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class), 3), entitlement);
+                        org.mockito.Mockito.mock(com.ieltspath.assessment.application.port.PlacementAttemptLock.class), 3), entitlement);
     }
 }
