@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false",
-        "app.auth.internal-jwt-issuer=urn:test:gateway", "assessment.outbox.relay.enabled=false"})
+        "app.auth.internal-jwt-issuer=urn:test:gateway", "app.outbox.relay.enabled=false"})
 abstract class ExaminerIntegrationSupport {
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine");
     private static final byte[] KEY = new byte[32];

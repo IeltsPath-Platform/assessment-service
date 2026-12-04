@@ -14,7 +14,6 @@ import java.util.UUID;
 
 @Component
 public class OutboxEventRepositoryAdapter implements OutboxEventRepository {
-    private static final int MAX_ERROR_LENGTH = 2000;
 
     private final OutboxEventJpaRepository repository;
     private final AssessmentPersistenceMapper mapper;
@@ -33,21 +32,5 @@ public class OutboxEventRepositoryAdapter implements OutboxEventRepository {
         entity.setCorrelationId(Correlation.current());
         entity.setTraceContext(traceContext.capture());
         return mapper.toDomain(repository.save(entity));
-    }
-
-    @Override
-    public List<OutboxEvent> claimUnpublished(int limit, int maxAttempts) {
-        return repository.claimUnpublished(limit, maxAttempts).stream().map(mapper::toDomain).toList();
-    }
-
-    @Override
-    public void markPublished(UUID id, Instant publishedAt) {
-        repository.markPublished(id, publishedAt);
-    }
-
-    @Override
-    public void recordFailure(UUID id, String error) {
-        String message = error == null ? "unknown error" : error;
-        repository.recordFailure(id, message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) : message);
     }
 }

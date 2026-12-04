@@ -11,6 +11,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class OutboxMetricsConfig {
     @Bean
     MeterBinder outboxMetrics(JdbcTemplate jdbc) {
-        return new OutboxMeterBinder(jdbc, "assessment", "outbox_events", "published_at IS NULL");
+        return new OutboxMeterBinder(jdbc, "assessment", "outbox_events", "published_at IS NULL AND failed_at IS NULL");
     }
 }
