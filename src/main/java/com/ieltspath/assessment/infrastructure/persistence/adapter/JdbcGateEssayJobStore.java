@@ -135,58 +135,6 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int requeueStuck(Instant startedBefore) {
-        return jdbc.update("""
-                UPDATE grading_jobs
-                SET status = 'QUEUED', processing_started_at = NULL
-                WHERE grading_mode = 'AI' AND status = 'PROCESSING' AND processing_started_at < :startedBefore
-                """, Map.of("startedBefore", Timestamp.from(startedBefore)));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<ClaimedJob> claim(int limit, Instant now) {
-        int boundedLimit = Math.max(0, Math.min(limit, MAX_CLAIM_BATCH));
-        if (boundedLimit == 0) return List.of();
-        String sql = """
-                WITH candidates AS (
-                    SELECT gj.id
-                    FROM grading_jobs gj
-                    JOIN learner_submissions ls ON ls.id = gj.submission_id
-                    JOIN attempt_items ai ON ai.id = ls.attempt_item_id
-                    JOIN attempt_sections ase ON ase.id = ai.attempt_section_id
-                    JOIN assessment_attempts aa ON aa.id = ase.attempt_id
-                    WHERE gj.grading_mode = 'AI' AND gj.status = 'QUEUED'
-                      AND aa.attempt_type IN ('TOPIC_GATE', 'COURSE_GATE', 'PLACEMENT', 'OFFICIAL_PRACTICE')
-                    ORDER BY gj.created_at, gj.id
-                    LIMIT :limit
-                    FOR UPDATE OF gj SKIP LOCKED
-                )
-                UPDATE grading_jobs gj
-                SET status = 'PROCESSING', processing_started_at = :now
-                FROM candidates c, learner_submissions ls, attempt_items ai,
-                     attempt_sections ase, assessment_attempts aa
-                WHERE gj.id = c.id AND ls.id = gj.submission_id AND ai.id = ls.attempt_item_id
-                  AND ase.id = ai.attempt_section_id AND aa.id = ase.attempt_id
-                RETURNING gj.id AS job_id, gj.user_id, aa.id AS attempt_id, ai.id AS attempt_item_id,
-                          ls.id AS submission_id, ls.text_payload AS essay,
-                          ai.question_snapshot::text AS question_snapshot,
-                          ai.answer_snapshot::text AS answer_snapshot
-                """;
-        return jdbc.query(sql, new MapSqlParameterSource().addValue("limit", boundedLimit)
-                        .addValue("now", Timestamp.from(now)),
-                JdbcGateEssayJobStore::claimedJob);
-    }
-
-    private static ClaimedJob claimedJob(ResultSet rs, int rowNum) throws SQLException {
-        return new ClaimedJob(rs.getObject("job_id", UUID.class), rs.getObject("user_id", UUID.class),
-                rs.getObject("attempt_id", UUID.class), rs.getObject("attempt_item_id", UUID.class),
-                rs.getObject("submission_id", UUID.class), rs.getString("essay"),
-                rs.getString("question_snapshot"), rs.getString("answer_snapshot"));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public void complete(UUID jobId, BigDecimal band, String feedback, Instant now) {
         jdbc.update("""
                 UPDATE grading_jobs SET status = 'COMPLETED', llm_band = :band, llm_feedback = CAST(:feedback AS JSONB),

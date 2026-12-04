@@ -150,8 +150,7 @@ The service owns the `assessment_db` PostgreSQL database. Flyway migrations are 
 - `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`
 - `CONTENT_SERVICE_URL`
 - `ASSESSMENT_OUTBOX_RELAY_ENABLED` (default `true`)
-- `ASSESSMENT_LLM_BASE_URL`, `ASSESSMENT_LLM_API_KEY`, `ASSESSMENT_LLM_MODEL` (optional; blank settings send gate essays to human review)
-- `ASSESSMENT_LLM_DAILY_LIMIT` (per learner/day, default `20`)
+- `ASSESSMENT_ESSAY_GRADING_STUCK_AFTER` (default `PT10M`) and `ASSESSMENT_ESSAY_GRADING_RESEND_LIMIT` (default `2`): how long a request Learning has not answered waits, and how many times it is sent again before an examiner takes the essay. Assessment has no LLM settings: Learning grades the essays of every test.
 
 The service imports configuration from Config Server and registers with Eureka using the shared project runtime configuration. Do not put credentials or JWT secret values in source or documentation.
 

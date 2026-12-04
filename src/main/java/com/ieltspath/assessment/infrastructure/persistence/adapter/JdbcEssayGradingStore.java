@@ -37,7 +37,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
     @Override
     public List<Essay> queued(UUID attemptId, UUID userId) {
         return jdbc.query("""
-                SELECT ai.id AS item_id, ai.question_version_id, ls.text_payload,
+                SELECT gj.id AS job_id, gj.submission_id, ai.id AS item_id, ai.question_version_id, ls.text_payload,
                        ai.question_snapshot::text AS question_snapshot, ai.answer_snapshot::text AS answer_snapshot,
                        (SELECT string_agg(k.knowledge_point_id::text, ',' ORDER BY k.weight DESC, k.knowledge_point_id)
                           FROM attempt_item_knowledge_points k WHERE k.attempt_item_id = ai.id) AS knowledge_points
@@ -49,7 +49,8 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
                 ORDER BY ase.sort_order, ai.sort_order
                 """, (rs, row) -> {
             String points = rs.getString("knowledge_points");
-            return new Essay(rs.getObject("item_id", UUID.class), rs.getObject("question_version_id", UUID.class),
+            return new Essay(rs.getObject("job_id", UUID.class), rs.getObject("submission_id", UUID.class),
+                    rs.getObject("item_id", UUID.class), rs.getObject("question_version_id", UUID.class),
                     rs.getString("text_payload"), rs.getString("question_snapshot"), rs.getString("answer_snapshot"),
                     points == null ? List.of()
                             : java.util.Arrays.stream(points.split(",")).map(UUID::fromString).toList());
@@ -61,9 +62,10 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
     public void delegate(EssayGradingRequestedV1 event, Instant now) {
         for (var item : event.data().items()) {
             jdbc.update("""
-                    UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?
+                    UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?, delegation_event_id = ?,
+                        delegation_attempts = 1
                     WHERE idempotency_key = ? AND user_id = ? AND grading_mode = 'AI' AND status = 'QUEUED'
-                    """, Timestamp.from(now), key(item.attemptItemId()), event.data().userId());
+                    """, Timestamp.from(now), event.eventId(), key(item.attemptItemId()), event.data().userId());
         }
         try {
             jdbc.update("""
@@ -79,18 +81,30 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
         }
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startWithoutLearning(java.util.Collection<UUID> jobIds, Instant now) {
+        for (UUID jobId : jobIds) {
+            jdbc.update("""
+                    UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?
+                    WHERE id = ? AND grading_mode = 'AI' AND status = 'QUEUED'
+                    """, Timestamp.from(now), jobId);
+        }
+    }
+
     /**
-     * Applied once per event: a redelivered FAILED would otherwise put back a job the local grader has claimed since,
-     * and grade it twice.
+     * Applied once per event: a redelivered result would otherwise be applied twice. Graded essays are completed here;
+     * the essays Learning could not grade are returned and left in processing for the caller to move on.
      */
     @Override
     @Transactional
-    public void record(UUID eventId, EssayGradingCompletedV1.Data result, Instant now) {
+    public List<Ungraded> record(UUID eventId, EssayGradingCompletedV1.Data result, Instant now) {
         int first = jdbc.update("""
                 INSERT INTO consumed_essay_grading_events(event_id, attempt_id) VALUES (?, ?)
                 ON CONFLICT DO NOTHING
                 """, eventId, result.attemptId());
-        if (first == 0) return;
+        if (first == 0) return List.of();
+        List<Ungraded> ungraded = new java.util.ArrayList<>();
         for (var item : result.items()) {
             if (EssayGradingCompletedV1.GRADED.equals(item.status())) {
                 List<UUID> completed = jdbc.query("""
@@ -103,12 +117,67 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
                         item.promptVersion(), Timestamp.from(now), key(item.attemptItemId()), result.userId());
                 completed.forEach(gateJobs::recordComparison);
             } else {
-                jdbc.update("""
-                        UPDATE grading_jobs SET status = 'QUEUED', processing_started_at = NULL
+                // Only a job still waiting for Learning: one that has moved on (to an examiner, say) is left alone.
+                jdbc.query("""
+                        SELECT id, submission_id FROM grading_jobs
                         WHERE idempotency_key = ? AND user_id = ? AND grading_mode = 'AI' AND status = 'PROCESSING'
-                        """, key(item.attemptItemId()), result.userId());
+                        FOR UPDATE
+                        """, rs -> {
+                    ungraded.add(new Ungraded(rs.getObject("id", UUID.class), result.userId(), result.attemptId(),
+                            item.attemptItemId(), rs.getObject("submission_id", UUID.class),
+                            item.failureCode() == null ? "GRADING_FAILED" : item.failureCode()));
+                }, key(item.attemptItemId()), result.userId());
             }
         }
+        return ungraded;
+    }
+
+    @Override
+    @Transactional
+    public int resendSilent(Instant startedBefore, int maxSends, Instant now) {
+        // Lock the silent jobs so two instances never send the same request again at once.
+        List<UUID> events = jdbc.query("""
+                SELECT DISTINCT delegation_event_id FROM (
+                    SELECT delegation_event_id FROM grading_jobs
+                    WHERE grading_mode = 'AI' AND status = 'PROCESSING' AND delegation_event_id IS NOT NULL
+                      AND processing_started_at < ? AND delegation_attempts < ?
+                    ORDER BY delegation_event_id
+                    FOR UPDATE SKIP LOCKED) silent
+                """, (rs, row) -> rs.getObject(1, UUID.class), Timestamp.from(startedBefore), maxSends);
+        int sent = 0;
+        for (UUID event : events) {
+            // A new outbox row carries the original payload, so Learning sees the same request id and applies it once.
+            int copied = jdbc.update("""
+                    INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,
+                                              correlation_id,trace_context)
+                    SELECT ?, aggregate_type, aggregate_id, event_type, payload, ?, correlation_id, trace_context
+                    FROM outbox_events WHERE id = ?
+                    """, UUID.randomUUID(), Timestamp.from(now), event);
+            if (copied == 1) sent++;
+            jdbc.update("""
+                    UPDATE grading_jobs SET delegation_attempts = delegation_attempts + 1, processing_started_at = ?
+                    WHERE delegation_event_id = ? AND grading_mode = 'AI' AND status = 'PROCESSING'
+                    """, Timestamp.from(now), event);
+        }
+        return sent;
+    }
+
+    @Override
+    @Transactional
+    public List<Ungraded> exhausted(Instant startedBefore, int maxSends) {
+        return jdbc.query("""
+                SELECT gj.id, gj.user_id, gj.submission_id, ai.id AS item_id, ase.attempt_id
+                FROM grading_jobs gj
+                JOIN learner_submissions ls ON ls.id = gj.submission_id
+                JOIN attempt_items ai ON ai.id = ls.attempt_item_id
+                JOIN attempt_sections ase ON ase.id = ai.attempt_section_id
+                WHERE gj.grading_mode = 'AI' AND gj.status = 'PROCESSING' AND gj.delegation_event_id IS NOT NULL
+                  AND gj.processing_started_at < ? AND gj.delegation_attempts >= ?
+                ORDER BY gj.created_at, gj.id
+                FOR UPDATE OF gj SKIP LOCKED
+                """, (rs, row) -> new Ungraded(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
+                rs.getObject("attempt_id", UUID.class), rs.getObject("item_id", UUID.class),
+                rs.getObject("submission_id", UUID.class), "NO_ANSWER"), Timestamp.from(startedBefore), maxSends);
     }
 
     private static String key(UUID attemptItemId) {

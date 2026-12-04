@@ -29,12 +29,6 @@ public interface GateEssayJobStore {
     /** Includes explicit blank submissions for omitted course essays so every essay is discoverable. */
     void enqueueCourseHuman(Collection<UUID> essayItemIds, UUID userId, Map<UUID, UUID> submitted);
 
-    /** Puts AI jobs that have been PROCESSING since before {@code startedBefore} back in the queue. */
-    int requeueStuck(Instant startedBefore);
-
-    /** Moves up to {@code limit} queued AI jobs to PROCESSING, skipping rows other workers hold, and returns them. */
-    List<ClaimedJob> claim(int limit, Instant now);
-
     /** {@code feedback} is the grader's JSON comments, or null when it gave a band only. */
     void complete(UUID jobId, BigDecimal band, String feedback, Instant now);
 
@@ -48,10 +42,6 @@ public interface GateEssayJobStore {
 
     /** The AI jobs of the attempt's essays. */
     List<JobState> aiJobs(UUID attemptId);
-
-    /** A claimed job with what grading needs: the essay and the item's question and answer snapshots. */
-    record ClaimedJob(UUID jobId, UUID userId, UUID attemptId, UUID attemptItemId, UUID submissionId, String essay,
-                      String questionSnapshot, String answerSnapshot) {}
 
     /** {@code status} is a grading job status; {@code band} and possibly {@code feedback} are set once COMPLETED. */
     record JobState(UUID attemptItemId, String status, BigDecimal band, String feedback) {
