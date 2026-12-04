@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 
 public interface ActiveRubricProvider {
     Rubric getActive(String task);
-    Rubric getVersion(String code, String version);
 
     /** {@code systemPrompt} is the rubric's own instruction for choosing a band; null when Content has none. */
     record Rubric(String code, String task, int version, String sourceNote, String systemPrompt,

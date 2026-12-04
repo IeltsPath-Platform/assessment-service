@@ -48,11 +48,11 @@ class OpenAiCompatibleEssayGraderTest {
     }
 
     @Test
-    void activatedPromptReadsOnlyItsPinnedPublishedRubric() throws Exception {
+    void theGraderReadsTheActiveRubricAndNamesItInThePromptVersion() throws Exception {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ActiveRubricProvider provider = mock(ActiveRubricProvider.class);
-        when(provider.getVersion("PINNED", "1")).thenReturn(pinnedRubric("PINNED", 1));
+        when(provider.getActive("TASK_2")).thenReturn(pinnedRubric("ACTIVE_RUBRIC", 4));
         String reply = "{\"criteria\":[{\"code\":\"TR\",\"band\":6},{\"code\":\"CC\",\"band\":6},"
                 + "{\"code\":\"LR\",\"band\":6},{\"code\":\"GRA\",\"band\":6}]}";
         server.expect(requestTo("https://llm.example/v1/chat/completions"))
@@ -61,40 +61,23 @@ class OpenAiCompatibleEssayGraderTest {
         var grader = new OpenAiCompatibleEssayGrader(builder.build(), properties(), new ObjectMapper(), provider,
                 () -> Set.of());
 
-        var grade = grader.grade(new EssayGradingPort.Prompt("Discuss", "TASK_2", 250, null,
-                "PINNED@1+tplv1"), "candidate essay");
+        var grade = grader.grade(new EssayGradingPort.Prompt("Discuss", "TASK_2", 250, null), "candidate essay");
 
-        assertEquals("PINNED@1+tplv1", grade.promptVersion());
-        verify(provider).getVersion("PINNED", "1");
-        verify(provider, never()).getActive(anyString());
+        assertEquals("ACTIVE_RUBRIC@4+tplv1", grade.promptVersion());
+        verify(provider).getActive("TASK_2");
         server.verify();
     }
 
     @Test
-    void missingPinnedRubricDoesNotFallBackToActive() {
+    void anUnavailableActiveRubricDoesNotCallTheModel() {
         ActiveRubricProvider provider = mock(ActiveRubricProvider.class);
         var grader = new OpenAiCompatibleEssayGrader(RestClient.create(), properties(), new ObjectMapper(),
                 provider, () -> Set.of());
 
         var error = assertThrows(EssayGradingException.class, () -> grader.grade(new EssayGradingPort.Prompt(
-                "Discuss", "TASK_2", 250, null, "PINNED@1+tplv1"), "candidate essay"));
+                "Discuss", "TASK_2", 250, null), "candidate essay"));
 
         assertEquals("RUBRIC_UNAVAILABLE", error.getCode());
-        verify(provider, never()).getActive(anyString());
-    }
-
-    @Test
-    void mismatchedPinnedRubricDoesNotCallTheModelOrFallBackToActive() {
-        ActiveRubricProvider provider = mock(ActiveRubricProvider.class);
-        when(provider.getVersion("PINNED", "1")).thenReturn(pinnedRubric("OTHER", 2));
-        var grader = new OpenAiCompatibleEssayGrader(RestClient.create(), properties(), new ObjectMapper(),
-                provider, () -> Set.of());
-
-        var error = assertThrows(EssayGradingException.class, () -> grader.grade(new EssayGradingPort.Prompt(
-                "Discuss", "TASK_2", 250, null, "PINNED@1+tplv1"), "candidate essay"));
-
-        assertEquals("PROMPT_VERSION_UNAVAILABLE", error.getCode());
-        verify(provider, never()).getActive(anyString());
     }
 
     private static ActiveRubricProvider.Rubric pinnedRubric(String code, int version) {
@@ -210,41 +193,6 @@ class OpenAiCompatibleEssayGraderTest {
     }
 
     @Test
-    void anActivatedSecondTemplateIsUsedAndASuggestionIsNotCountedAsAnError() throws Exception {
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ActiveRubricProvider provider = mock(ActiveRubricProvider.class);
-        when(provider.getVersion("PINNED", "1")).thenReturn(pinnedRubric("PINNED", 1));
-        String reply = "{\"criteria\":[{\"code\":\"TR\",\"evidence\":[\"x\"],\"descriptor\":\"d\",\"band\":6},"
-                + "{\"code\":\"CC\",\"band\":6},{\"code\":\"LR\",\"band\":6},{\"code\":\"GRA\",\"band\":6}],"
-                + "\"corrections\":[{\"excerpt\":\"writed\",\"suggestion\":\"wrote\",\"errorCode\":\"GRAMMAR\","
-                + "\"reason\":\"r\",\"certainty\":\"ERROR\"},"
-                + "{\"excerpt\":\"it\",\"suggestion\":\"this\",\"errorCode\":\"GRAMMAR\",\"certainty\":\"SUGGESTION\"}]}";
-        server.expect(requestTo("https://llm.example/v1/chat/completions"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("priorities")))
-                .andRespond(withSuccess(new ObjectMapper().writeValueAsString(Map.of("choices", List.of(Map.of(
-                        "message", Map.of("content", reply))))), MediaType.APPLICATION_JSON));
-        var grader = new OpenAiCompatibleEssayGrader(builder.build(), properties(), new ObjectMapper(), provider,
-                () -> Set.of("GRAMMAR"));
-
-        var grade = grader.grade(new EssayGradingPort.Prompt("Discuss", "TASK_2", 250, null, "PINNED@1+tplv2"),
-                "I writed it.");
-
-        assertEquals("PINNED@1+tplv2", grade.promptVersion());
-        assertEquals(0, new BigDecimal("6").compareTo(grade.band()));
-        assertEquals(1, new ObjectMapper().readTree(grade.feedback()).path("corrections").size());
-        server.verify();
-    }
-
-    @Test
-    void anUnknownTemplateVersionIsNotActivated() {
-        var grader = grader(RestClient.builder().build(), properties(), new ObjectMapper());
-
-        assertEquals("PROMPT_NOT_ACTIVATED", assertThrows(EssayGradingException.class, () -> grader.grade(
-                new EssayGradingPort.Prompt("Discuss", "TASK_2", 250, null, "PINNED@1+tplv9"), "essay")).getCode());
-    }
-
-    @Test
     void removesCorrectionsWithErrorCodesOutsideTheCatalog() throws Exception {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -287,7 +235,6 @@ class OpenAiCompatibleEssayGraderTest {
     private EssayGradingPort grader(RestClient restClient, AssessmentLlmProperties properties, ObjectMapper json) {
         var provider = new com.ieltspath.assessment.application.port.ActiveRubricProvider() {
             @Override public Rubric getActive(String task) { return rubric(task); }
-            @Override public Rubric getVersion(String code, String version) { return rubric("TASK_2"); }
             private Rubric rubric(String task) {
                 var codes = "TASK_1".equals(task) ? List.of("TA", "CC", "LR", "GRA") : List.of("TR", "CC", "LR", "GRA");
                 return new Rubric("rubric-" + task.toLowerCase(), task, 1, "source",

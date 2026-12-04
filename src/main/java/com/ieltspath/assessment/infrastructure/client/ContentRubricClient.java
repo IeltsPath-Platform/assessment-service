@@ -35,9 +35,6 @@ public class ContentRubricClient implements ActiveRubricProvider {
         this(builder, baseUrl, tokens, ResilientCall.isolatedDefault());
     }
     @Override public Rubric getActive(String task) { return get("/internal/learning-content/rubrics/active?task=" + task); }
-    @Override public Rubric getVersion(String code, String version) {
-        return get("/internal/learning-content/rubrics/" + code + "/" + version);
-    }
     private Rubric get(String path) {
         try {
             Rubric rubric = resilientCall.call("content", CallKind.READ, () -> client.get().uri(path).header(HttpHeaders.AUTHORIZATION,

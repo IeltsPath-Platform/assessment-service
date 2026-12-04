@@ -86,7 +86,7 @@ public class OpenAiCompatibleEssayGrader implements EssayGradingPort {
             throw new EssayGradingException("INVALID_PROMPT");
         }
         try {
-            String templateVersion = templateVersionOf(prompt);
+            String templateVersion = RubricPromptBuilder.TEMPLATE_VERSION;
             ActiveRubricProvider.Rubric rubric = resolveRubric(prompt, templateVersion);
             var activeErrorTypes = errorTypes.activeErrorTypes("WRITING");
             var taskErrorTypes = RubricPromptBuilder.applicableTo(rubric, activeErrorTypes);
@@ -106,27 +106,9 @@ public class OpenAiCompatibleEssayGrader implements EssayGradingPort {
         }
     }
 
-    /** Nothing activated keeps the first template; an activated version names its own. */
-    private static String templateVersionOf(Prompt prompt) {
-        if (prompt.expectedPromptVersion() == null) return RubricPromptBuilder.TEMPLATE_VERSION;
-        String[] parts = prompt.expectedPromptVersion().split("@|\\+tpl", -1);
-        if (parts.length != 3 || !RubricPromptBuilder.isKnownTemplate(parts[2]))
-            throw new EssayGradingException("PROMPT_NOT_ACTIVATED");
-        return parts[2];
-    }
-
     private ActiveRubricProvider.Rubric resolveRubric(Prompt prompt, String templateVersion) {
-        ActiveRubricProvider.Rubric rubric;
-        if (prompt.expectedPromptVersion() == null) {
-            rubric = rubrics.getActive(prompt.task());
-        } else {
-            String[] parts = prompt.expectedPromptVersion().split("@|\\+tpl", -1);
-            rubric = rubrics.getVersion(parts[0], parts[1]);
-        }
+        ActiveRubricProvider.Rubric rubric = rubrics.getActive(prompt.task());
         if (rubric == null || !prompt.task().equals(rubric.task())) throw new EssayGradingException("RUBRIC_UNAVAILABLE");
-        String version = RubricPromptBuilder.promptVersion(rubric, templateVersion);
-        if (prompt.expectedPromptVersion() != null && !prompt.expectedPromptVersion().equals(version))
-            throw new EssayGradingException("PROMPT_VERSION_UNAVAILABLE");
         return rubric;
     }
 

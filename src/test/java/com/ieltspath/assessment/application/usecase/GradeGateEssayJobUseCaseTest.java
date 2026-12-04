@@ -83,23 +83,6 @@ class GradeGateEssayJobUseCaseTest {
     }
 
     @Test
-    void graderUsesTheExactPreviouslyActivatedPromptVersion() {
-        stubClaim();
-        when(grader.available()).thenReturn(true);
-        when(quota.tryConsume(eq(userId), any(LocalDate.class), eq(4))).thenReturn(true);
-        when(grader.grade(any(), eq("submitted essay"))).thenReturn(
-                new EssayGradingPort.EssayGrade(new BigDecimal("6.0"), null, "task2-rubric@3+tplv1"));
-        var useCase = useCase(task -> "task2-rubric@3+tplv1");
-
-        useCase.gradeBatch();
-
-        var prompt = org.mockito.ArgumentCaptor.forClass(EssayGradingPort.Prompt.class);
-        verify(grader).grade(prompt.capture(), eq("submitted essay"));
-        assertEquals("task2-rubric@3+tplv1", prompt.getValue().expectedPromptVersion());
-        verify(jobs).complete(jobId, new BigDecimal("6.0"), null, "task2-rubric@3+tplv1", now);
-    }
-
-    @Test
     void unavailableLlmCreatesHumanFallbackWithoutCallingGrade() {
         stubClaim();
         when(grader.available()).thenReturn(false);
@@ -210,51 +193,20 @@ class GradeGateEssayJobUseCaseTest {
     }
 
     @Test
-    void taskWithoutActivationGradesWithTheActiveRubric() {
+    void theEssayIsGradedWithoutAnyPinnedPromptVersion() {
         stubClaim();
         when(grader.available()).thenReturn(true);
         when(quota.tryConsume(eq(userId), any(LocalDate.class), eq(4))).thenReturn(true);
         when(grader.grade(any(), anyString())).thenAnswer(invocation -> {
             EssayGradingPort.Prompt prompt = invocation.getArgument(0);
-            assertNull(prompt.expectedPromptVersion());
             return new EssayGradingPort.EssayGrade(new BigDecimal("6.0"), null,
                     "IELTS_WRITING_TASK_2@1+tplv1", List.of());
         });
 
-        useCase(task -> null).gradeBatch();
+        useCase().gradeBatch();
 
         verify(jobs).complete(jobId, new BigDecimal("6.0"), null, "IELTS_WRITING_TASK_2@1+tplv1", now);
         verify(jobs, never()).fail(any(), any());
-    }
-
-    @Test
-    void activatedTaskPassesOnlyThePinnedPromptVersionToTheGrader() {
-        stubClaim();
-        when(grader.available()).thenReturn(true);
-        when(quota.tryConsume(eq(userId), any(LocalDate.class), eq(4))).thenReturn(true);
-        String activated = "IELTS_WRITING_TASK_2@1+tplv1";
-        when(grader.grade(any(), anyString())).thenAnswer(invocation -> {
-            EssayGradingPort.Prompt prompt = invocation.getArgument(0);
-            assertEquals(activated, prompt.expectedPromptVersion());
-            return new EssayGradingPort.EssayGrade(new BigDecimal("6.0"), null, activated, List.of());
-        });
-
-        useCase(task -> activated).gradeBatch();
-
-        verify(jobs).complete(jobId, new BigDecimal("6.0"), null, activated, now);
-    }
-
-    @Test
-    void activationLookupFailureDoesNotFallBackToBootstrap() {
-        stubClaim();
-        when(placement.handles(attemptId)).thenReturn(true);
-
-        useCase(task -> { throw new IllegalStateException("unavailable"); }).gradeBatch();
-
-        verify(jobs).complete(jobId, null, null, now);
-        verify(placement).completeIfGraded(attemptId);
-        verify(grader, never()).grade(any(), any());
-        verify(quota, never()).tryConsume(any(), any(), anyInt());
     }
 
     @Test
@@ -274,11 +226,7 @@ class GradeGateEssayJobUseCaseTest {
     }
 
     private GradeGateEssayJobUseCase useCase() {
-        return useCase(task -> EssayGradingPort.PROMPT_VERSION);
-    }
-
-    private GradeGateEssayJobUseCase useCase(PromptActivationProvider activations) {
-        return new GradeGateEssayJobUseCase(jobs, grader, quota, assembler, placement, activations, premiumLookup, tx,
+        return new GradeGateEssayJobUseCase(jobs, grader, quota, assembler, placement, premiumLookup, tx,
                 new ObjectMapper(), 5, 4, 40, Duration.ofMinutes(10), ZoneId.of("UTC"),
                 java.time.Clock.fixed(now, ZoneId.of("UTC")));
     }

@@ -6,7 +6,6 @@ import com.ieltspath.assessment.application.exception.EssayGradingException;
 import com.ieltspath.assessment.application.port.AssessmentLlmQuota;
 import com.ieltspath.assessment.application.port.EssayGradingPort;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
-import com.ieltspath.assessment.application.port.PromptActivationProvider;
 import com.ieltspath.assessment.application.port.PremiumLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +33,6 @@ public class GradeGateEssayJobUseCase {
     private static final Logger log = LoggerFactory.getLogger(GradeGateEssayJobUseCase.class);
 
     private final GateEssayJobStore jobs;
-    private final PromptActivationProvider activations;
     private final EssayGradingPort grader;
     private final AssessmentLlmQuota quota;
     private final GateResultAssembler assembler;
@@ -52,26 +50,25 @@ public class GradeGateEssayJobUseCase {
     @Autowired
     public GradeGateEssayJobUseCase(GateEssayJobStore jobs, EssayGradingPort grader, AssessmentLlmQuota quota,
                                     GateResultAssembler assembler, PlacementGradingService placement,
-                                    PromptActivationProvider activations, PremiumLookup premiumLookup,
+                                    PremiumLookup premiumLookup,
                                     PlatformTransactionManager transactionManager, ObjectMapper json,
                                     @Value("${assessment.llm-grading.batch-size:10}") int batchSize,
                                     @Value("${assessment.llm-grading.daily-limit:20}") int dailyLimit,
                                     @Value("${assessment.llm-grading.premium-daily-limit:40}") int premiumDailyLimit,
                                     @Value("${assessment.llm-grading.stuck-after:PT10M}") Duration stuckAfter,
                                     @Value("${assessment.llm-grading.quota-timezone:Asia/Ho_Chi_Minh}") String quotaZone) {
-        this(jobs, grader, quota, assembler, placement, activations, premiumLookup, transactionManager, json, batchSize,
+        this(jobs, grader, quota, assembler, placement, premiumLookup, transactionManager, json, batchSize,
                 dailyLimit, premiumDailyLimit, stuckAfter, ZoneId.of(quotaZone), Clock.systemUTC());
     }
 
     GradeGateEssayJobUseCase(GateEssayJobStore jobs, EssayGradingPort grader, AssessmentLlmQuota quota,
                              GateResultAssembler assembler, PlacementGradingService placement,
-                             PromptActivationProvider activations, PremiumLookup premiumLookup,
+                             PremiumLookup premiumLookup,
                              PlatformTransactionManager transactionManager,
                              ObjectMapper json, int batchSize, int dailyLimit, int premiumDailyLimit,
                              Duration stuckAfter, ZoneId quotaZone,
                              Clock clock) {
         this.jobs = jobs;
-        this.activations = activations;
         this.grader = grader;
         this.quota = quota;
         this.assembler = assembler;
@@ -91,7 +88,7 @@ public class GradeGateEssayJobUseCase {
                              GateResultAssembler assembler, PlacementGradingService placement,
                              PlatformTransactionManager transactionManager, ObjectMapper json, int batchSize,
                              int dailyLimit, Duration stuckAfter, ZoneId quotaZone, Clock clock) {
-        this(jobs, grader, quota, assembler, placement, task -> EssayGradingPort.PROMPT_VERSION,
+        this(jobs, grader, quota, assembler, placement,
                 userId -> false, transactionManager, json, batchSize, dailyLimit, 40, stuckAfter, quotaZone, clock);
     }
 
@@ -110,7 +107,7 @@ public class GradeGateEssayJobUseCase {
     private void gradeOne(GateEssayJobStore.ClaimedJob job) {
         EssayGradingPort.EssayGrade grade;
         try {
-            EssayGradingPort.Prompt gradingPrompt = prompt(job, activatedVersion(job));
+            EssayGradingPort.Prompt gradingPrompt = prompt(job);
             if (!grader.available()) throw new EssayGradingException("LLM_UNAVAILABLE");
             boolean premium;
             try { premium = premiumLookup.isPremium(job.userId()); }
@@ -169,30 +166,13 @@ public class GradeGateEssayJobUseCase {
         });
     }
 
-    private String activatedVersion(GateEssayJobStore.ClaimedJob job) {
-        try {
-            JsonNode spec = json.readTree(job.answerSnapshot()).path("answerSpec");
-            String task = spec.path("task").asText(null);
-            String version;
-            try { version = activations.activatedVersion(task); }
-            catch (RuntimeException exception) { throw new EssayGradingException("PROMPT_VERSION_UNAVAILABLE"); }
-            // A task bootstraps from Content's ACTIVE rubric until its first approved activation.
-            if (version != null && version.isBlank()) throw new EssayGradingException("PROMPT_VERSION_UNAVAILABLE");
-            return version;
-        } catch (EssayGradingException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new EssayGradingException("INVALID_PROMPT");
-        }
-    }
-
-    private EssayGradingPort.Prompt prompt(GateEssayJobStore.ClaimedJob job, String expectedPromptVersion) {
+    private EssayGradingPort.Prompt prompt(GateEssayJobStore.ClaimedJob job) {
         try {
             JsonNode question = json.readTree(job.questionSnapshot());
             JsonNode spec = json.readTree(job.answerSnapshot()).path("answerSpec");
             return new EssayGradingPort.Prompt(question.path("stem").asText(null), spec.path("task").asText(null),
                     spec.path("minWords").isNumber() ? spec.get("minWords").asInt() : null,
-                    spec.path("chartFacts").asText(null), expectedPromptVersion);
+                    spec.path("chartFacts").asText(null));
         } catch (Exception exception) {
             throw new EssayGradingException("INVALID_PROMPT");
         }

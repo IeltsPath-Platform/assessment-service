@@ -17,11 +17,7 @@ public interface EssayGradingPort {
     EssayGrade grade(Prompt prompt, String essay);
 
     /** {@code task} is {@code TASK_1} or {@code TASK_2}; {@code chartFacts} is required for Task 1. */
-    record Prompt(String stem, String task, Integer minWords, String chartFacts, String expectedPromptVersion) {
-        public Prompt(String stem, String task, Integer minWords, String chartFacts) {
-            this(stem, task, minWords, chartFacts, null);
-        }
-    }
+    record Prompt(String stem, String task, Integer minWords, String chartFacts) {}
 
     /**
      * {@code feedback} is JSON {@code {summary, criteria: [{code, band, comment}], focus: [..]}}, or null when the

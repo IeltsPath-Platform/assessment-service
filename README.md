@@ -131,7 +131,6 @@ All assessment routes require an authenticated internal JWT. The authenticated s
 |---|---|---|---|
 | `GET` | `/api/assessments/qa-reviews/queue`, `/mine` | `EXAMINER` (Mentor) | QA review queue and the reviews the caller claimed |
 | `GET` | `/api/assessments/admin/examiner-quality` | `ADMIN` | Quality per examiner, with the examiner's name |
-| `GET` | `/api/assessments/admin/ai-gold-essays`, `/ai-evaluations`, `/ai-prompt-activations` | `ADMIN` | Gold essays, AI evaluation runs (with the pass thresholds) and prompt activations |
 
 Names come from user-service in batches of 50, with the caller's own bearer token; when user-service cannot answer, the
 rows are returned without names. Shapes and errors: [assessment-grading-v1](../../docs/contracts/assessment-grading-v1.md).
