@@ -41,7 +41,9 @@ public class InternalHumanReviewController {
         if (request.learnerId() != null && !learnerId.equals(request.learnerId())) {
             throw new AssessmentAccessDeniedException("Chỉ có thể yêu cầu chấm bài cho chính tài khoản đang đăng nhập.");
         }
-        JsonNode recordings = request.recordings() == null ? null : json.valueToTree(request.recordings());
+        // A Writing review accepts an empty list but the table wants NULL there, so an empty list is stored as none.
+        JsonNode recordings = request.recordings() == null || request.recordings().isEmpty()
+                ? null : json.valueToTree(request.recordings());
         HumanReviewStore.Review review = reviews.create(new HumanReviewStore.CreateReview(request.requestId(),
                 learnerId, request.sourceSubmissionId(), request.source().name(), request.resolvedSkill(), request.task(),
                 request.promptSnapshot(), request.essay(), request.rubric(), recordings, request.examinerId()));
