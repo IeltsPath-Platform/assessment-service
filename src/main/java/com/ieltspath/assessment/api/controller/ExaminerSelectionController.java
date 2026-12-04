@@ -35,6 +35,15 @@ public class ExaminerSelectionController {
     }
 
     /**
+     * The learner, told the examiner is late, chooses to keep waiting for them. The review is then not closed for lack of an
+     * answer. Allowed while the job is late; repeating it changes nothing.
+     */
+    @PostMapping("/{id}/keep-waiting")
+    public ExaminerAssignmentService.MyJobView keepWaiting(@PathVariable("id") UUID id) {
+        return assignments.keepWaiting(currentUser.requireUserId(), id);
+    }
+
+    /**
      * Chooses the examiner of a job that waits for a choice, or replaces the examiner of a late job. The whole attempt
      * moves to the new examiner and the work starts again with them.
      */

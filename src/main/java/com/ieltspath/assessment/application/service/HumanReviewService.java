@@ -29,6 +29,8 @@ import java.util.UUID;
 @Service
 public class HumanReviewService {
     private static final int MAX_DRAFT_BYTES = 204_800;
+    private static final String SPEAKING = "SPEAKING";
+    private static final Set<String> SPEAKING_CRITERIA = Set.of("FC", "LR", "GRA", "PR");
 
     private final HumanReviewStore store;
     private final ObjectMapper json;
@@ -55,15 +57,32 @@ public class HumanReviewService {
     public HumanReviewStore.Review create(HumanReviewStore.CreateReview review) {
         requireObject(review.promptSnapshot(), "promptSnapshot");
         requireObject(review.rubric(), "rubric");
+        if (SPEAKING.equals(review.skill())) requireOwnedRecordings(review);
         // A repeated request keeps the examiner chosen the first time and is not held to the limit again.
         boolean repeated = store.exists(review.requestId());
         if (!repeated) assignments.requireAvailable(review.examinerId(), 1);
         HumanReviewStore.Review created = store.create(review);
         // Only the first request tells the examiner; a repeated one finds the job already announced.
         if (!repeated) {
-            announcer.announce(review.examinerId(), store.jobIdOf(created.reviewSubmissionId()), "WRITING", Instant.now());
+            announcer.announce(review.examinerId(), store.jobIdOf(created.reviewSubmissionId()), review.skill(), Instant.now());
         }
         return created;
+    }
+
+    /**
+     * Every recording of a Speaking review must be one of the learner's own practice recordings: the examiner is later
+     * given a signed URL for the key, so a key that belongs to somebody else must never be accepted here.
+     */
+    private static void requireOwnedRecordings(HumanReviewStore.CreateReview review) {
+        JsonNode recordings = review.recordings();
+        if (recordings == null || !recordings.isArray() || recordings.isEmpty()) {
+            throw new InvalidAssessmentStateException("Bài nói cần có ít nhất một bản ghi âm để giám khảo chấm.");
+        }
+        for (JsonNode recording : recordings) {
+            if (!PracticeRecordingKeys.isOwnedBy(recording.path("objectKey").asText(""), review.learnerId())) {
+                throw new InvalidAssessmentStateException("Bản ghi âm không thuộc tài khoản đang đăng nhập.");
+            }
+        }
     }
 
     /**
@@ -80,7 +99,7 @@ public class HumanReviewService {
                 : result.errorCodes().stream().filter(approved::contains).toList();
         return new HumanReviewStore.ReviewResult(result.reviewSubmissionId(), result.status(), result.band(),
                 result.criteria(), codes, result.feedback(), withoutUnapprovedCodes(result.annotations(), approved),
-                result.examinerId());
+                result.examinerId(), result.speakingDetail());
     }
 
     /**
@@ -101,12 +120,17 @@ public class HumanReviewService {
         List<String> errorCodes = request.errorCodes() == null ? List.of() : request.errorCodes();
         List<CompleteHumanReviewCommand.Annotation> annotations =
                 request.annotations() == null ? List.of() : request.annotations();
+        boolean speaking = SPEAKING.equals(store.skillOf(jobId).orElse(null));
+        if (speaking) requireSpeakingShape(request, annotations, store.recordingCountOf(jobId).orElse(0), examinerId);
+        else if (request.speakingDetail() != null) {
+            throw new InvalidAssessmentStateException("Chi tiết bài nói chỉ dùng cho bài chấm Speaking.");
+        }
         requireKnownCodes(errorCodes, annotations);
         requireAnnotationsQuoteTheEssay(jobId, annotations);
         JsonNode criteria = json.valueToTree(request.criteria());
         JsonNode marked = annotations.isEmpty() ? null : json.valueToTree(annotations);
         // Only the call that finished the review tells the learner; a repeated request finds it already announced.
-        store.complete(jobId, examinerId, request.band(), criteria, errorCodes, request.feedback(), marked)
+        store.complete(jobId, examinerId, request.band(), criteria, errorCodes, request.feedback(), marked, request.speakingDetail())
                 .ifPresent(done -> {
                     Instant now = Instant.now();
                     completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
@@ -116,6 +140,47 @@ public class HumanReviewService {
                                 criterionBands(request.criteria()), countedErrorCodes(errorCodes, annotations), now);
                     }
                 });
+    }
+
+    /** A Speaking review grades the four IELTS Speaking criteria, once each, and has no text to mark errors in. */
+    private static void requireSpeakingShape(CompleteHumanReviewCommand request,
+                                             List<CompleteHumanReviewCommand.Annotation> annotations, int recordings,
+                                             UUID examinerId) {
+        Set<String> given = new LinkedHashSet<>();
+        for (var criterion : request.criteria()) given.add(criterion.criterion());
+        if (request.criteria().size() != SPEAKING_CRITERIA.size() || !given.equals(SPEAKING_CRITERIA)) {
+            throw new InvalidAssessmentStateException(
+                    "Bài nói cần đúng 4 tiêu chí: Fluency (FC), Lexical (LR), Grammar (GRA) và Pronunciation (PR), mỗi tiêu chí một lần.");
+        }
+        if (!annotations.isEmpty()) {
+            throw new InvalidAssessmentStateException("Bài nói không có văn bản để đánh dấu lỗi.");
+        }
+        requireDetailPointsAtRecordings(request.speakingDetail(), recordings);
+        requireModelAnswersAreTheExaminers(request.speakingDetail(), examinerId);
+    }
+
+    /** Every note and question comment must name a recording the review has, so the learner finds it where it belongs. */
+    private static void requireDetailPointsAtRecordings(JsonNode detail, int recordings) {
+        if (detail == null) return;
+        for (String list : List.of("notes", "questions")) {
+            for (JsonNode item : detail.path(list)) {
+                int index = item.path("recordingIndex").asInt(-1);
+                if (index < 0 || index >= recordings) {
+                    throw new InvalidAssessmentStateException("Ghi chú hoặc nhận xét gắn với một câu hỏi không có trong bài nói này.");
+                }
+            }
+        }
+    }
+
+    /** The learner is later given a signed URL for each model answer key, so only a file this examiner uploaded is accepted. */
+    private static void requireModelAnswersAreTheExaminers(JsonNode detail, UUID examinerId) {
+        if (detail == null) return;
+        for (JsonNode question : detail.path("questions")) {
+            String key = question.path("modelAnswerAudio").asText("");
+            if (!key.isEmpty() && !ModelAnswerKeys.isOwnedBy(key, examinerId)) {
+                throw new InvalidAssessmentStateException("Giọng mẫu không phải do bạn thu cho bài này.");
+            }
+        }
     }
 
     /** Each criterion's band, named as the examiner named it; the comments stay in Assessment. */

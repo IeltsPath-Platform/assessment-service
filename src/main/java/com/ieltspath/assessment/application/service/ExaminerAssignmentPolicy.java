@@ -10,6 +10,8 @@ public final class ExaminerAssignmentPolicy {
     public static final Duration DEADLINE = Duration.ofHours(48);
     /** The examiner is reminded once a job has waited this long without being graded: 12 hours before it is late. */
     public static final Duration REMINDER_AFTER = Duration.ofHours(36);
+    /** A Mentor review is closed this long after the learner was told it is late, if they did nothing in the meantime. */
+    public static final Duration EXPIRES_AFTER_NOTICE = Duration.ofHours(48);
     /** How many times the learner may replace the examiner of one submission. */
     public static final int MAX_CHANGES = 2;
     /**

@@ -113,7 +113,7 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
     public static final java.util.Set<String> HANDLED_TABLES = java.util.Set.of(
             "assessment_attempts", "learner_submissions", "grading_jobs", "human_reviews", "human_review_submissions",
             "essay_grade_comparisons", "examiner_qa_reviews", "ai_gold_essays", "placement_speaking_grades",
-            "video_practice_attempts", "llm_usage_daily");
+            "video_practice_attempts", "llm_usage_daily", "human_review_model_answers");
 
     /** Stands in for a deleted examiner or reviewer in columns that cannot be empty. */
     public static final UUID DELETED_USER = new UUID(0L, 0L);
@@ -190,6 +190,8 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
         jdbc.update("UPDATE examiner_qa_reviews SET examiner_id = ? WHERE examiner_id = ?", DELETED_USER, userId);
         jdbc.update("UPDATE examiner_qa_reviews SET reviewer_id = ? WHERE reviewer_id = ?", DELETED_USER, userId);
         jdbc.update("UPDATE ai_gold_essays SET created_by = ? WHERE created_by = ?", DELETED_USER, userId);
+        // The row stays so the retention job still deletes the examiner's recorded model answer from storage.
+        jdbc.update("UPDATE human_review_model_answers SET examiner_id = ? WHERE examiner_id = ?", DELETED_USER, userId);
     }
 
     public void markJobDone(UUID eventId) {
