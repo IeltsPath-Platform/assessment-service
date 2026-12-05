@@ -4,17 +4,16 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.ieltspath.assessment.application.exception.UserServiceUnavailableException;
 import com.ieltspath.assessment.application.port.ExaminerDirectory;
 import com.ieltspath.commonresilience.CallKind;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -48,9 +47,7 @@ public class UserExaminerClient implements ExaminerDirectory {
     }
 
     private static RestClient client(RestClient.Builder builder, String userBaseUrl) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        var requestFactory = DownstreamRequestFactory.create();
         return builder.requestFactory(requestFactory).baseUrl(userBaseUrl).build();
     }
 

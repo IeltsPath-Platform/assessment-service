@@ -3,19 +3,18 @@ package com.ieltspath.assessment.infrastructure.client;
 import com.ieltspath.assessment.application.exception.EntitlementUnavailableException;
 import com.ieltspath.assessment.application.port.LearnerEntitlement;
 import com.ieltspath.commonresilience.CallKind;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.time.Duration;
 
 @Component
 public class AccessLearnerEntitlementClient implements LearnerEntitlement {
@@ -26,9 +25,7 @@ public class AccessLearnerEntitlementClient implements LearnerEntitlement {
     public AccessLearnerEntitlementClient(RestClient.Builder builder,
                                          @Value("${assessment.access.base-url:http://localhost:8084}") String baseUrl,
                                          ResilientCall resilientCall) {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(2));
-        factory.setReadTimeout(Duration.ofSeconds(5));
+        var factory = DownstreamRequestFactory.create();
         this.client = builder.requestFactory(factory).baseUrl(baseUrl).build();
         this.resilientCall = resilientCall;
     }

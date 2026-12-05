@@ -2,13 +2,13 @@ package com.ieltspath.assessment.infrastructure.client;
 
 import com.ieltspath.assessment.application.port.UserDirectory;
 import com.ieltspath.commonresilience.CallKind;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.ResilientCall;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -37,9 +37,7 @@ public class RestUserDirectory implements UserDirectory {
     public RestUserDirectory(RestClient.Builder builder,
                              @Value("${assessment.user.base-url:http://localhost:8085}") String userBaseUrl,
                              ResilientCall resilientCall) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(3));
+        var requestFactory = DownstreamRequestFactory.create(Duration.ofSeconds(3));
         this.restClient = builder.requestFactory(requestFactory).baseUrl(userBaseUrl).build();
         this.resilientCall = resilientCall;
     }
