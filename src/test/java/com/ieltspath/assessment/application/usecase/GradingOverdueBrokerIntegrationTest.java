@@ -33,8 +33,8 @@ import static org.mockito.Mockito.when;
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false",
-        "app.auth.internal-jwt-issuer=urn:test:gateway", "assessment.outbox.relay.enabled=true",
-        "assessment.outbox.relay.poll-interval=PT0.5S",
+        "app.auth.internal-jwt-issuer=urn:test:gateway", "app.outbox.relay.enabled=true",
+        "app.outbox.relay.poll-interval=PT0.5S",
         "assessment.examiner.overdue-notice.initial-delay=PT0S", "assessment.examiner.overdue-notice.poll-interval=PT1S",
         "spring.rabbitmq.publisher-confirm-type=correlated", "spring.rabbitmq.publisher-returns=true",
         "spring.rabbitmq.template.mandatory=true"})

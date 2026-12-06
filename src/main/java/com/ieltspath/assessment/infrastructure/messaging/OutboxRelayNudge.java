@@ -3,6 +3,7 @@ package com.ieltspath.assessment.infrastructure.messaging;
 import com.ieltspath.assessment.application.event.OutboxEventsRecorded;
 import jakarta.annotation.PreDestroy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.ieltspath.commonoutbox.OutboxRelayScheduler;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -16,7 +17,7 @@ import java.util.concurrent.Executors;
  * run fails or the process stops in between. Both can run at once; the relay skips rows the other has claimed.
  */
 @Component
-@ConditionalOnProperty(name = "assessment.outbox.relay.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.outbox.relay.enabled", havingValue = "true", matchIfMissing = true)
 public class OutboxRelayNudge {
     private final OutboxRelayScheduler relay;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {

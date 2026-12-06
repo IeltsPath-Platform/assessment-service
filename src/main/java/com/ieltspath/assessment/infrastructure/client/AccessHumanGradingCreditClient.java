@@ -1,6 +1,7 @@
 package com.ieltspath.assessment.infrastructure.client;
 
 import com.ieltspath.assessment.application.port.HumanGradingCreditPort;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.CallKind;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
@@ -8,7 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -19,7 +19,6 @@ import com.ieltspath.assessment.domain.exception.HumanGradingCreditConflictExcep
 import com.ieltspath.assessment.domain.exception.HumanGradingCreditInsufficientException;
 
 import java.util.UUID;
-import java.time.Duration;
 
 @Component
 public class AccessHumanGradingCreditClient implements HumanGradingCreditPort {
@@ -29,9 +28,7 @@ public class AccessHumanGradingCreditClient implements HumanGradingCreditPort {
     @Autowired
     public AccessHumanGradingCreditClient(RestClient.Builder builder,
             @Value("${assessment.access.base-url:http://localhost:8084}") String baseUrl, ResilientCall resilientCall) {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(2));
-        factory.setReadTimeout(Duration.ofSeconds(5));
+        var factory = DownstreamRequestFactory.create();
         this.client = builder.requestFactory(factory).baseUrl(baseUrl).build();
         this.resilientCall = resilientCall;
     }
