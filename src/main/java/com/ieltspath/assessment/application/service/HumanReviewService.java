@@ -31,6 +31,8 @@ public class HumanReviewService {
     private static final int MAX_DRAFT_BYTES = 204_800;
     private static final String SPEAKING = "SPEAKING";
     private static final Set<String> SPEAKING_CRITERIA = Set.of("FC", "LR", "GRA", "PR");
+    /** Every Speaking error code starts with this; a code of another skill is not heard in a recording. */
+    private static final String SPEAKING_ERROR_PREFIX = "SPK_";
 
     private final HumanReviewStore store;
     private final ObjectMapper json;
@@ -121,9 +123,13 @@ public class HumanReviewService {
         List<CompleteHumanReviewCommand.Annotation> annotations =
                 request.annotations() == null ? List.of() : request.annotations();
         boolean speaking = SPEAKING.equals(store.skillOf(jobId).orElse(null));
-        if (speaking) requireSpeakingShape(request, annotations, store.recordingCountOf(jobId).orElse(0), examinerId);
-        else if (request.speakingDetail() != null) {
-            throw new InvalidAssessmentStateException("Chi tiết bài nói chỉ dùng cho bài chấm Speaking.");
+        if (speaking) {
+            requireSpeakingShape(request, annotations, store.recordingCountOf(jobId).orElse(0), examinerId);
+        } else {
+            if (request.speakingDetail() != null) {
+                throw new InvalidAssessmentStateException("Chi tiết bài nói chỉ dùng cho bài chấm Speaking.");
+            }
+            requireNoSpeakingCodes(errorCodes, annotations);
         }
         requireKnownCodes(errorCodes, annotations);
         requireAnnotationsQuoteTheEssay(jobId, annotations);
@@ -134,15 +140,17 @@ public class HumanReviewService {
                 .ifPresent(done -> {
                     Instant now = Instant.now();
                     completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
-                    // Learning applies the grade to mastery only for a standalone Writing review.
-                    if ("WRITING".equals(done.skill())) {
-                        learningAnnouncer.announce(done.learnerId(), done.reviewSubmissionId(), done.sourceSubmissionId(),
-                                criterionBands(request.criteria()), countedErrorCodes(errorCodes, annotations), now);
-                    }
+                    // Learning decides what the grade counts for: a Writing review of a lesson or Practice essay, or a Speaking
+                    // answer of a lesson's practice attempt. Any other source is left alone there.
+                    learningAnnouncer.announce(done.learnerId(), done.reviewSubmissionId(), done.sourceSubmissionId(),
+                            criterionBands(request.criteria()), countedErrorCodes(errorCodes, annotations), now);
                 });
     }
 
-    /** A Speaking review grades the four IELTS Speaking criteria, once each, and has no text to mark errors in. */
+    /**
+     * A Speaking review grades the four IELTS Speaking criteria, once each. It has no text to mark errors in, but the examiner
+     * may list the Speaking error codes (SPK_) they heard, each of which counts against its trap point.
+     */
     private static void requireSpeakingShape(CompleteHumanReviewCommand request,
                                              List<CompleteHumanReviewCommand.Annotation> annotations, int recordings,
                                              UUID examinerId) {
@@ -155,8 +163,24 @@ public class HumanReviewService {
         if (!annotations.isEmpty()) {
             throw new InvalidAssessmentStateException("Bài nói không có văn bản để đánh dấu lỗi.");
         }
+        if (request.errorCodes() != null && request.errorCodes().stream()
+                .anyMatch(code -> code == null || !code.startsWith(SPEAKING_ERROR_PREFIX))) {
+            throw new InvalidAssessmentStateException("Bài nói chỉ nhận mã lỗi của Speaking (bắt đầu bằng SPK_).");
+        }
         requireDetailPointsAtRecordings(request.speakingDetail(), recordings);
         requireModelAnswersAreTheExaminers(request.speakingDetail(), examinerId);
+    }
+
+    /**
+     * The catalogue shares its categories between skills, and a Speaking code names a trap point of its own: an essay marked
+     * with one would count against the learner's speaking.
+     */
+    private static void requireNoSpeakingCodes(List<String> errorCodes, List<CompleteHumanReviewCommand.Annotation> annotations) {
+        boolean speakingCode = errorCodes.stream().anyMatch(code -> code != null && code.startsWith(SPEAKING_ERROR_PREFIX))
+                || annotations.stream().anyMatch(a -> a.errorCode() != null && a.errorCode().startsWith(SPEAKING_ERROR_PREFIX));
+        if (speakingCode) {
+            throw new InvalidAssessmentStateException("Bài viết không nhận mã lỗi của Speaking (bắt đầu bằng SPK_).");
+        }
     }
 
     /** Every note and question comment must name a recording the review has, so the learner finds it where it belongs. */

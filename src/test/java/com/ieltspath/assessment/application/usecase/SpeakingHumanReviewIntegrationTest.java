@@ -90,6 +90,71 @@ class SpeakingHumanReviewIntegrationTest extends ExaminerIntegrationSupport {
                 .andExpect(jsonPath("$.criteria.length()").value(4));
     }
 
+    /** The grade of a Speaking answer reaches Learning like a Writing one: the four criterion bands and no text; no codes chosen means none sent. */
+    @Test
+    void theSpeakingGradeIsPublishedToLearningOnceWithTheFourCriterionBands() throws Exception {
+        jdbc.update("DELETE FROM outbox_events WHERE event_type='assessment.human-review-completed.v1'");
+        UUID[] ids = requestAndClaimSpeaking();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", ids[1])
+                            .header("Authorization", "Bearer " + internalToken(examiner, "EXAMINER"))
+                            .contentType(MediaType.APPLICATION_JSON).content(completeBody("\"FC\",\"LR\",\"GRA\",\"PR\"")))
+                    .andExpect(status().isNoContent());
+        }
+
+        assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE event_type='assessment.human-review-completed.v1'"),
+                "a repeated completion publishes nothing new");
+        String payload = jdbc.queryForObject(
+                "SELECT payload::text FROM outbox_events WHERE event_type='assessment.human-review-completed.v1'", String.class);
+        var event = json.readTree(payload);
+        assertEquals(learner.toString(), event.get("learnerId").asText());
+        assertEquals(ids[0].toString(), event.get("reviewSubmissionId").asText());
+        assertEquals(jdbc.queryForObject("SELECT source_submission_id::text FROM human_review_submissions WHERE id=?",
+                String.class, ids[0]), event.get("sourceSubmissionId").asText());
+        assertEquals(4, event.get("criteria").size());
+        assertEquals(0, event.get("errorCodes").size());
+        assertEquals(false, payload.contains("Steady."), "the comments stay in Assessment");
+    }
+
+    /** The Speaking error codes the examiner heard travel with the grade, each once, so Learning can count them against their trap points. */
+    @Test
+    void theSpeakingErrorCodesTheExaminerChoseArePublishedWithTheGrade() throws Exception {
+        when(errorTypes.staffCodes()).thenReturn(java.util.Set.of("SPK_TENSE_ERROR", "SPK_WORD_CHOICE"));
+        jdbc.update("DELETE FROM outbox_events WHERE event_type='assessment.human-review-completed.v1'");
+        UUID[] ids = requestAndClaimSpeaking();
+
+        mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", ids[1])
+                        .header("Authorization", "Bearer " + internalToken(examiner, "EXAMINER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(completeWithErrorCodes("\"SPK_WORD_CHOICE\",\"SPK_TENSE_ERROR\"")))
+                .andExpect(status().isNoContent());
+
+        String payload = jdbc.queryForObject(
+                "SELECT payload::text FROM outbox_events WHERE event_type='assessment.human-review-completed.v1'", String.class);
+        var codes = json.readTree(payload).get("errorCodes");
+        assertEquals(2, codes.size());
+        assertEquals("SPK_TENSE_ERROR", codes.get(0).get("code").asText(), "a tie goes to the alphabetically first code");
+        assertEquals(1, codes.get(0).get("count").asInt());
+        assertEquals("SPK_WORD_CHOICE", codes.get(1).get("code").asText());
+    }
+
+    @Test
+    void aSpeakingReviewRefusesAnErrorCodeOfAnotherSkillAndAnUnknownOne() throws Exception {
+        when(errorTypes.staffCodes()).thenReturn(java.util.Set.of("SPK_TENSE_ERROR", "TENSE"));
+        UUID[] ids = requestAndClaimSpeaking();
+        String examinerToken = "Bearer " + internalToken(examiner, "EXAMINER");
+
+        for (String codes : new String[] {"\"TENSE\"", "\"SPK_TENSE_ERROR\",\"TENSE\""}) {
+            mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", ids[1]).header("Authorization", examinerToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(completeWithErrorCodes(codes)))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", ids[1]).header("Authorization", examinerToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(completeWithErrorCodes("\"SPK_NOT_A_CODE\"")))
+                .andExpect(status().isUnprocessableEntity());
+        assertEquals(0, count("SELECT count(*) FROM human_review_submissions WHERE band IS NOT NULL"));
+    }
+
     @Test
     void aRecordingOfAnotherLearnerIsRefused() throws Exception {
         String foreign = "practice/" + UUID.randomUUID() + "/stolen.wav";
@@ -306,6 +371,15 @@ class SpeakingHumanReviewIntegrationTest extends ExaminerIntegrationSupport {
                    {"partNo":1,"questionNo":2,"question":"Why did you choose it?","objectKey":"%s","durationMs":15000}],
                  "examinerId":"%s"}
                 """.formatted(requestId, UUID.randomUUID(), objectKey, objectKey.replace("first", "second"), examiner);
+    }
+
+    private static String completeWithErrorCodes(String errorCodes) {
+        return """
+                {"band":6.5,"criteria":[
+                   {"criterion":"FC","band":6.5,"comment":"Steady."},{"criterion":"LR","band":6.5,"comment":"Steady."},
+                   {"criterion":"GRA","band":6.5,"comment":"Steady."},{"criterion":"PR","band":6.5,"comment":"Steady."}],
+                 "errorCodes":[%s],"feedback":"Tốt."}
+                """.formatted(errorCodes);
     }
 
     private static String completeBody(String criteriaCodes) {
