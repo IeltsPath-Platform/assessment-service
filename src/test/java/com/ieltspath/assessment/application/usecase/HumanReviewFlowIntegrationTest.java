@@ -278,6 +278,20 @@ class HumanReviewFlowIntegrationTest extends ExaminerIntegrationSupport {
         assertEquals(0, count("SELECT count(*) FROM human_review_submissions WHERE band IS NOT NULL"));
     }
 
+    /** A Speaking code names a trap point of speaking, so marking an essay with one is refused even though the catalogue lists it. */
+    @Test
+    void anEssayCannotBeMarkedWithASpeakingErrorCode() throws Exception {
+        when(errorTypes.staffCodes()).thenReturn(Set.of("TENSE", "LINKER_MISUSE", "SPK_TENSE_ERROR"));
+        UUID[] ids = requestAndClaim();
+        mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", ids[1])
+                        .header("Authorization", "Bearer " + internalToken(examiner, "EXAMINER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(completeBody("[{\"excerpt\":\"essay\",\"start\":24,\"end\":29,"
+                                + "\"errorCode\":\"SPK_TENSE_ERROR\",\"suggestion\":\"text\"}]")))
+                .andExpect(status().isBadRequest());
+        assertEquals(0, count("SELECT count(*) FROM human_review_submissions WHERE band IS NOT NULL"));
+    }
+
     @Test
     void aMarkedErrorMustQuoteTheEssayAtItsPosition() throws Exception {
         UUID[] ids = requestAndClaim();
