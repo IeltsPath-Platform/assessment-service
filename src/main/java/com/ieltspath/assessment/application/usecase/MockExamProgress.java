@@ -35,12 +35,12 @@ import java.util.UUID;
 public class MockExamProgress {
     private final AssessmentAttemptRepository attempts;
     private final AttemptSectionRepository sections;
-    private final EnqueueGateEssayGradingService grading;
+    private final MockExamGradingService grading;
     private final ObjectMapper json;
     private final long graceSeconds;
 
     public MockExamProgress(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
-                            EnqueueGateEssayGradingService grading, ObjectMapper json,
+                            MockExamGradingService grading, ObjectMapper json,
                             @Value("${assessment.mock.grace-seconds:10}") long graceSeconds) {
         this.attempts = attempts;
         this.sections = sections;
@@ -134,7 +134,7 @@ public class MockExamProgress {
 
         attempt.submit(lastEnd);
         var saved = attempts.save(attempt);
-        grading.enqueueOrGrade(saved);
+        grading.gradeListeningAndReading(saved);
         return true;
     }
     /** Starts the parts of a window that has just opened. */

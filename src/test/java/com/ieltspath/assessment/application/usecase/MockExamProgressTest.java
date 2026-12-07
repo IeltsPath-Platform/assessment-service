@@ -34,7 +34,7 @@ class MockExamProgressTest {
     private static final long SPEAKING = 840;
 
     private final List<AttemptSection> stored = new ArrayList<>();
-    private final EnqueueGateEssayGradingService grading = mock(EnqueueGateEssayGradingService.class);
+    private final MockExamGradingService grading = mock(MockExamGradingService.class);
     private AttemptSectionRepository sections;
     private AssessmentAttemptRepository attempts;
     private MockExamProgress progress;
@@ -120,7 +120,7 @@ class MockExamProgressTest {
         assertThat(completedAt(5)).isEqualTo(end);
         assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.SUBMITTED);
         assertThat(attempt.getSubmittedAt()).isEqualTo(end);
-        verify(grading).enqueueOrGrade(attempt);
+        verify(grading).gradeListeningAndReading(attempt);
     }
 
     @Test
@@ -158,7 +158,7 @@ class MockExamProgressTest {
         assertThat(startedAt(5)).isEqualTo(now);
         assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.SUBMITTED);
         assertThat(attempt.getSubmittedAt()).isEqualTo(now);
-        verify(grading).enqueueOrGrade(attempt);
+        verify(grading).gradeListeningAndReading(attempt);
     }
 
     @Test
@@ -181,7 +181,7 @@ class MockExamProgressTest {
         progress.begin(attempt);
         progress.finishAll(attempt, START.plusSeconds(10));
         assertThat(progress.advance(attempt, START.plusSeconds(99_999))).isFalse();
-        verify(grading).enqueueOrGrade(any());
+        verify(grading).gradeListeningAndReading(any());
         verify(sections, never()).findByAttemptId(practice.getId());
     }
 
