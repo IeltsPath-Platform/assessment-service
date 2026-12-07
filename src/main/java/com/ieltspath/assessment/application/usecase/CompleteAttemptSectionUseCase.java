@@ -20,10 +20,13 @@ import java.util.UUID;
 public class CompleteAttemptSectionUseCase {
     private final AssessmentAttemptRepository attempts;
     private final AttemptSectionRepository sections;
+    private final MockExamProgress mockProgress;
 
-    public CompleteAttemptSectionUseCase(AssessmentAttemptRepository attempts, AttemptSectionRepository sections) {
+    public CompleteAttemptSectionUseCase(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
+                                         MockExamProgress mockProgress) {
         this.attempts = attempts;
         this.sections = sections;
+        this.mockProgress = mockProgress;
     }
 
     @Transactional
@@ -36,6 +39,14 @@ public class CompleteAttemptSectionUseCase {
         if (section.completed()) return;
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
             throw new InvalidAssessmentStateException("Chỉ có thể hoàn thành phần thi khi lượt làm bài đang diễn ra.");
+        }
+        if (attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.MOCK) {
+            // A skill is handed in as a whole; a skill not yet opened cannot be handed in.
+            if (section.startedAt() == null) {
+                throw new InvalidAssessmentStateException("Phần thi này chưa đến lượt.");
+            }
+            mockProgress.finishCurrentSkill(attempt, Instant.now());
+            return;
         }
         sections.save(section.complete(Instant.now()));
     }

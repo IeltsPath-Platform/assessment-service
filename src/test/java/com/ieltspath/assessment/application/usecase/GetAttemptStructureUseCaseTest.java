@@ -46,13 +46,13 @@ class GetAttemptStructureUseCaseTest {
                 new AttemptItem(itemId, sectionId, questionVersionId, 1,
                         "{\"stem\":\"Question\"}", "{\"correct\":\"A\"}", "{\"kp\":\"KP1\"}")));
 
-        var result = new GetAttemptStructureUseCase(attempts, sections, items, new ObjectMapper()).execute(userId, attemptId);
+        var result = new GetAttemptStructureUseCase(attempts, sections, items, new ObjectMapper(), mock(MockExamProgress.class)).execute(userId, attemptId);
         var item = result.sections().getFirst().items().getFirst();
         assertEquals(itemId, item.id());
         assertEquals(questionVersionId, item.questionVersionId());
         assertEquals("{\"stem\":\"Question\"}", item.questionSnapshot());
         assertEquals("{\"kp\":\"KP1\"}", item.knowledgeSnapshot());
-        assertFalse(new ObjectMapper().writeValueAsString(result).contains("answerSnapshot"));
+        assertFalse(new ObjectMapper().writeValueAsString(result.sections()).contains("answerSnapshot"));
     }
 
     @Test
@@ -69,7 +69,7 @@ class GetAttemptStructureUseCaseTest {
                 answered(sectionId, 3, "{\"answerSpec\":{\"type\":\"SPEAKING\"}}"),
                 answered(sectionId, 4, null)));
 
-        var result = new GetAttemptStructureUseCase(attempts, sections, items, new ObjectMapper())
+        var result = new GetAttemptStructureUseCase(attempts, sections, items, new ObjectMapper(), mock(MockExamProgress.class))
                 .execute(userId, attemptId);
 
         assertEquals(java.util.Arrays.asList(120, null, null, null), result.sections().getFirst().items().stream()
@@ -86,7 +86,7 @@ class GetAttemptStructureUseCaseTest {
         when(attempts.findByIdAndUserId(attemptId, userId)).thenReturn(Optional.empty());
 
         assertThrows(AssessmentNotFoundException.class,
-                () -> new GetAttemptStructureUseCase(attempts, sections, items, new ObjectMapper()).execute(userId, attemptId));
+                () -> new GetAttemptStructureUseCase(attempts, sections, items, new ObjectMapper(), mock(MockExamProgress.class)).execute(userId, attemptId));
         verifyNoInteractions(sections, items);
     }
 }

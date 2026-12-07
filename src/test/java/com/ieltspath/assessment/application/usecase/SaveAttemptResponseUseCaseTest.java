@@ -92,7 +92,7 @@ class SaveAttemptResponseUseCaseTest {
         private final AttemptItemRepository items = mock(AttemptItemRepository.class);
         private final AttemptResponseRepository responses = mock(AttemptResponseRepository.class);
         private final AttemptSectionRepository sections = mock(AttemptSectionRepository.class);
-        private final SaveAttemptResponseUseCase useCase = new SaveAttemptResponseUseCase(attempts, items, responses, sections);
+        private final SaveAttemptResponseUseCase useCase = new SaveAttemptResponseUseCase(attempts, items, responses, sections, mock(MockExamProgress.class));
 
         private Fixture(AttemptType type, boolean expired) {
             this(type, expired ? -60 : 60);

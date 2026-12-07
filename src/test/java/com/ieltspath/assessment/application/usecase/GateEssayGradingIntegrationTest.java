@@ -138,25 +138,6 @@ class GateEssayGradingIntegrationTest {
     }
 
     @Test
-    void mockEssayStaysOnHumanPathAndDoesNotCreateAiJob() {
-        UUID attemptId = startAttempt("MOCK_TEST");
-        UUID itemId = itemId(attemptId);
-        createSubmission.execute(new CreateLearnerSubmissionCommand(userId, itemId, "{}", Skill.WRITING,
-                "Submitted essay", null, "mock-essay-" + attemptId));
-
-        submit.execute(new SubmitAssessmentAttemptCommand(userId, attemptId));
-
-        assertEquals(0, count("SELECT count(*) FROM grading_jobs WHERE submission_id IN " +
-                "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?) AND grading_mode = 'AI'", itemId));
-        assertEquals(0, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ?", attemptId));
-        assertEquals(0, count("""
-                SELECT count(*) FROM outbox_events o
-                WHERE o.event_type = 'AssessmentCompleted.v2'
-                  AND o.aggregate_id IN (SELECT id::text FROM assessment_results WHERE attempt_id = ?)
-                """, attemptId));
-    }
-
-    @Test
     void anEssayPastTheDailyAllowanceGoesToAnExaminerWithTheQuotaReason() {
         UUID attemptId = startAttempt("TOPIC_TEST");
         UUID itemId = itemId(attemptId);

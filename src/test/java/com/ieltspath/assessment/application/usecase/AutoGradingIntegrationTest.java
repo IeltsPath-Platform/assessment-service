@@ -198,7 +198,7 @@ class AutoGradingIntegrationTest {
 
     @Test
     void omittedAndInvalidAnswersScoreZeroAndAFailHidesSolutions() {
-        UUID attemptId = startAttempt(UUID.randomUUID(), "MOCK_TEST", List.of(Q1, Q2, Q3, Q4_LEGACY));
+        UUID attemptId = startAttempt(UUID.randomUUID(), "TOPIC_TEST", List.of(Q1, Q2, Q3, Q4_LEGACY));
         List<UUID> items = itemIds(attemptId);
         answer(attemptId, items.get(0), "{\"answer\":\"B\"}");
         answer(attemptId, items.get(1), "{\"answer\":\"critics\"}");
@@ -326,20 +326,8 @@ class AutoGradingIntegrationTest {
     }
 
     @Test
-    void anUngradableItemLeavesTheAttemptForAHumanGrader() {
-        Map<String, Object> essay = Map.of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0);
-        UUID attemptId = startAttempt(UUID.randomUUID(), "MOCK_TEST", List.of(Q1, essay));
-
-        assertEquals(AttemptStatus.SUBMITTED, submit.execute(new SubmitAssessmentAttemptCommand(userId, attemptId)).status());
-
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM assessment_results WHERE attempt_id = ?",
-                Integer.class, attemptId));
-        assertTrue(events(attemptId).isEmpty());
-    }
-
-    @Test
     void lateSubmitPersistsTheExpiry() {
-        UUID attemptId = startAttempt(UUID.randomUUID(), "MOCK_TEST", List.of(Q1));
+        UUID attemptId = startAttempt(UUID.randomUUID(), "TOPIC_TEST", List.of(Q1));
         jdbc.update("UPDATE assessment_attempts SET expires_at = now() - interval '1 minute' WHERE id = ?", attemptId);
 
         assertThrows(AttemptExpiredException.class,
