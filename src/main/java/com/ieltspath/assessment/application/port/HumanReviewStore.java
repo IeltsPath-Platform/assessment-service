@@ -56,6 +56,11 @@ public interface HumanReviewStore {
      */
     record CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String skill, String task,
                         JsonNode promptSnapshot, String essay, JsonNode rubric, JsonNode recordings, UUID examinerId) {
+        /** A request read back from stored JSON carries a JSON null where there are no recordings; it means none. */
+        public CreateReview {
+            if (recordings != null && recordings.isNull()) recordings = null;
+        }
+
         /** A Writing review. */
         public CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
                             JsonNode promptSnapshot, String essay, JsonNode rubric, UUID examinerId) {

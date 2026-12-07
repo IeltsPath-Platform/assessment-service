@@ -50,6 +50,13 @@ public class ExaminerAssignmentService {
     public void requireAvailable(UUID examinerId, int slots) {
         ExaminerDirectory.Examiner examiner = directory.find(examinerId)
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy giám khảo. Vui lòng chọn giám khảo khác."));
+        requireAvailable(examiner, slots);
+    }
+
+    /** Metadata was read before the transaction; capacity still uses the same local examiner lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireAvailable(ExaminerDirectory.Examiner examiner, int slots) {
+        UUID examinerId = examiner.id();
         if (!examiner.acceptingSubmissions()) {
             throw new ExaminerUnavailableException(ExaminerUnavailableException.Reason.NOT_ACCEPTING);
         }

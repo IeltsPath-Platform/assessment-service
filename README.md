@@ -75,7 +75,12 @@ answered or sent an essay or recording. Reads lock a skill whose time ran out (a
 (or saved drafts) and the recordings to the AI graders; the result is the placement report shape at
 `GET /api/assessments/attempts/{id}/mock-result`. A skill that could not be graded leaves a `partial` result: Learning
 refunds the fee and the attempt stops counting toward the 24-hour limit (Free 1, Premium 3), which
-`GET /api/assessments/mock-exams/allowance` reports. Full rules, errors and settings: `docs/contracts/mock-exam-v1.md`.
+`GET /api/assessments/mock-exams/allowance` reports. A learner may then have an examiner grade Writing or Speaking again
+(`/api/assessments/attempts/{id}/mock-examiner`, Premium credits as for any review); the examiner's band is written as
+the next result version. V43 persists examiner request generations/work keys before consuming credits; pending creation
+and refunds are recovered every `assessment.mock.examiner-recovery-ms` (30000 ms, up to 100 intents). Access V23 terminal
+close prevents a stale worker spending a compensated key. `refundPending` stays true until compensation is confirmed;
+deploy Access before Assessment. Full rules, errors and settings: [mock-exam-v1](../../docs/contracts/mock-exam-v1.md).
 
 ### Grading
 

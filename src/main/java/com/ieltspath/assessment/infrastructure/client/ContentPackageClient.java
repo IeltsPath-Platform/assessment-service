@@ -113,7 +113,9 @@ public class ContentPackageClient implements ContentPackageProvider {
                     return new KnowledgePointWeight(mapping.knowledgePointId(), mapping.weight());
                 }).toList();
         return new Item(item.questionVersionId(), item.sortOrder(), item.stem(), options, item.answerSpec(),
-                item.explanation(), item.maxScore(), knowledgePoints, item.groupId());
+                item.explanation(), item.maxScore(), knowledgePoints, item.groupId(), item.images() == null ? List.of()
+                : item.images().stream().filter(image -> image != null && image.mediaUrl() != null)
+                        .map(image -> new ContentPackageProvider.Image(image.mediaUrl(), image.altText())).toList());
     }
 
     private static ContentUnavailableException invalid() {
@@ -139,7 +141,10 @@ public class ContentPackageClient implements ContentPackageProvider {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record ItemResponse(UUID questionVersionId, int sortOrder, String stem, List<OptionResponse> options,
                                 Map<String, Object> answerSpec, String explanation, BigDecimal maxScore,
-                                List<MappingResponse> knowledgePointMappings, UUID groupId) {}
+                                List<MappingResponse> knowledgePointMappings, UUID groupId, List<ImageResponse> images) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ImageResponse(String mediaUrl, String altText) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record OptionResponse(String optionKey, String content, int sortOrder) {}

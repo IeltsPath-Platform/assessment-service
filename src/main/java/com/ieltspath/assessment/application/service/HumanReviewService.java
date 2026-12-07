@@ -8,6 +8,7 @@ import com.ieltspath.assessment.application.command.CompleteHumanReviewCommand;
 import com.ieltspath.assessment.application.exception.ContentUnavailableException;
 import com.ieltspath.assessment.application.exception.UnknownErrorCodeException;
 import com.ieltspath.assessment.application.port.ErrorTypeCatalog;
+import com.ieltspath.assessment.application.port.ExaminerDirectory;
 import com.ieltspath.assessment.application.port.HumanReviewStore;
 import com.ieltspath.assessment.domain.exception.AssessmentNotFoundException;
 import com.ieltspath.assessment.domain.exception.InvalidAssessmentStateException;
@@ -41,11 +42,13 @@ public class HumanReviewService {
     private final GradingRequestAnnouncer announcer;
     private final GradingCompletedAnnouncer completedAnnouncer;
     private final HumanReviewCompletedAnnouncer learningAnnouncer;
+    private final MockExaminerResultService mockResults;
 
     public HumanReviewService(HumanReviewStore store, ObjectMapper json, ErrorTypeCatalog errorTypes,
                               ExaminerAssignmentService assignments, GradingRequestAnnouncer announcer,
                               GradingCompletedAnnouncer completedAnnouncer,
-                              HumanReviewCompletedAnnouncer learningAnnouncer) {
+                              HumanReviewCompletedAnnouncer learningAnnouncer, MockExaminerResultService mockResults) {
+        this.mockResults = mockResults;
         this.store = store;
         this.json = json;
         this.errorTypes = errorTypes;
@@ -57,12 +60,24 @@ public class HumanReviewService {
 
     @Transactional
     public HumanReviewStore.Review create(HumanReviewStore.CreateReview review) {
+        return createPrepared(review, null);
+    }
+
+    /** Mock recovery preloads examiner metadata so its intent and capacity locks never span an HTTP call. */
+    @Transactional
+    public HumanReviewStore.Review createPrepared(HumanReviewStore.CreateReview review, ExaminerDirectory.Examiner examiner) {
         requireObject(review.promptSnapshot(), "promptSnapshot");
         requireObject(review.rubric(), "rubric");
         if (SPEAKING.equals(review.skill())) requireOwnedRecordings(review);
         // A repeated request keeps the examiner chosen the first time and is not held to the limit again.
         boolean repeated = store.exists(review.requestId());
-        if (!repeated) assignments.requireAvailable(review.examinerId(), 1);
+        if (!repeated) {
+            if (examiner == null) assignments.requireAvailable(review.examinerId(), 1);
+            else {
+                if (!examiner.id().equals(review.examinerId())) throw new IllegalArgumentException("Giám khảo không khớp với yêu cầu chấm.");
+                assignments.requireAvailable(examiner, 1);
+            }
+        }
         HumanReviewStore.Review created = store.create(review);
         // Only the first request tells the examiner; a repeated one finds the job already announced.
         if (!repeated) {
@@ -72,16 +87,21 @@ public class HumanReviewService {
     }
 
     /**
-     * Every recording of a Speaking review must be one of the learner's own practice recordings: the examiner is later
-     * given a signed URL for the key, so a key that belongs to somebody else must never be accepted here.
+     * Every recording of a Speaking review must be one of the learner's own recordings (practice work, or a mock exam for a
+     * review of one): the examiner is later given a signed URL for the key, so a key that belongs to somebody else must
+     * never be accepted here.
      */
     private static void requireOwnedRecordings(HumanReviewStore.CreateReview review) {
         JsonNode recordings = review.recordings();
         if (recordings == null || !recordings.isArray() || recordings.isEmpty()) {
             throw new InvalidAssessmentStateException("Bài nói cần có ít nhất một bản ghi âm để giám khảo chấm.");
         }
+        boolean mockExam = "MOCK".equals(review.source());
         for (JsonNode recording : recordings) {
-            if (!PracticeRecordingKeys.isOwnedBy(recording.path("objectKey").asText(""), review.learnerId())) {
+            String key = recording.path("objectKey").asText("");
+            boolean owned = mockExam ? PracticeRecordingKeys.isExamRecordingOwnedBy(key, review.learnerId())
+                    : PracticeRecordingKeys.isOwnedBy(key, review.learnerId());
+            if (!owned) {
                 throw new InvalidAssessmentStateException("Bản ghi âm không thuộc tài khoản đang đăng nhập.");
             }
         }
@@ -140,8 +160,10 @@ public class HumanReviewService {
                 .ifPresent(done -> {
                     Instant now = Instant.now();
                     completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
+                    // A mock exam's review changes the exam's result here; Learning has no essay of its own for it.
+                    if (mockResults.onReviewFinished(done.reviewSubmissionId())) return;
                     // Learning decides what the grade counts for: a Writing review of a lesson or Practice essay, or a Speaking
-                    // answer of a lesson's practice attempt. Any other source is left alone there.
+                    // answer of a lesson's practice attempt.
                     learningAnnouncer.announce(done.learnerId(), done.reviewSubmissionId(), done.sourceSubmissionId(),
                             criterionBands(request.criteria()), countedErrorCodes(errorCodes, annotations), now);
                 });

@@ -17,6 +17,20 @@ public final class PracticeRecordingKeys {
     private PracticeRecordingKeys() {
     }
 
+    /**
+     * Whether the key is one of the learner's own recordings of an exam taken here ({@code speaking/{userId}/…}), which an
+     * examiner hears when asked to grade a mock exam's Speaking.
+     */
+    public static boolean isExamRecordingOwnedBy(String key, UUID userId) {
+        if (key == null || userId == null) return false;
+        try {
+            ObjectKeys.requireOwnedBy(key, "speaking", userId);
+            return true;
+        } catch (InvalidObjectKeyException notOwned) {
+            return false;
+        }
+    }
+
     public static boolean isOwnedBy(String key, UUID userId) {
         if (key == null || userId == null) return false;
         try {

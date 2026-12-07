@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GradingExpiryStore;
 import com.ieltspath.assessment.application.service.ExaminerAssignmentPolicy;
+import com.ieltspath.assessment.application.service.MockExaminerResultService;
 import com.ieltspath.assessment.domain.entity.OutboxEvent;
 import com.ieltspath.assessment.domain.repository.OutboxEventRepository;
 import com.ieltspath.events.assessment.GradingExpiryV1;
@@ -30,8 +31,12 @@ public class ExpireUngradedReviewsUseCase {
     private final ObjectMapper json;
     private final int batchSize;
 
+    private final MockExaminerResultService mockResults;
+
     public ExpireUngradedReviewsUseCase(GradingExpiryStore store, OutboxEventRepository outbox, ObjectMapper json,
+                                        MockExaminerResultService mockResults,
                                         @Value("${assessment.examiner.expiry.batch-size:100}") int batchSize) {
+        this.mockResults = mockResults;
         this.store = store;
         this.outbox = outbox;
         this.json = json;
@@ -45,6 +50,8 @@ public class ExpireUngradedReviewsUseCase {
         if (jobs.isEmpty()) return 0;
         store.cancel(jobs.stream().map(GradingExpiryStore.ExpiringJob::id).toList(), now);
         jobs.forEach(job -> record(job, now));
+        // A mock exam's Writing may have one essay graded already: with the other closed, its band is now final.
+        mockResults.onJobsClosed(jobs.stream().map(GradingExpiryStore.ExpiringJob::id).toList());
         return jobs.size();
     }
 
