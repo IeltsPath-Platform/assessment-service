@@ -38,21 +38,29 @@ public interface ExaminerQueueStore {
      */
     record Recording(int index, int partNo, int questionNo, String question, long durationMs) {}
 
+    /** One thing a short writing answer must do; the examiner judges each item PASS or FAIL. */
+    record ChecklistItem(String code, String criterion) {}
+
     /**
      * {@code images} are the chart images of the prompt (Task 1), empty when the task has none. A Speaking review has no
-     * {@code essay}: it lists its {@code recordings} instead.
+     * {@code essay}: it lists its {@code recordings} instead. A short writing answer ({@code task} SHORT) has no
+     * {@code rubric}: it lists the {@code checklist} the examiner judges, and every other answer leaves it out.
      */
     record Essay(UUID jobId, UUID attemptId, UUID attemptItemId, String prompt, String essay, String task,
-                 Object rubric, String source, List<PromptImage> images, String skill, List<Recording> recordings) {
+                 Object rubric, String source, List<PromptImage> images, String skill, List<Recording> recordings,
+                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                 List<ChecklistItem> checklist) {
         public Essay {
             images = images == null ? List.of() : List.copyOf(images);
             recordings = recordings == null ? List.of() : List.copyOf(recordings);
+            checklist = checklist == null ? List.of() : List.copyOf(checklist);
         }
 
-        /** An essay to grade: no recordings. */
+        /** An essay to grade: no recordings and no checklist. */
         public Essay(UUID jobId, UUID attemptId, UUID attemptItemId, String prompt, String essay, String task,
                      Object rubric, String source, List<PromptImage> images) {
-            this(jobId, attemptId, attemptItemId, prompt, essay, task, rubric, source, images, "WRITING", List.of());
+            this(jobId, attemptId, attemptItemId, prompt, essay, task, rubric, source, images, "WRITING", List.of(),
+                    List.of());
         }
         @Override public String toString() { return "Essay[jobId=" + jobId + "]"; }
     }

@@ -89,7 +89,8 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 && Objects.equals(stored.task(), request.task())
                 && Objects.equals(stored.essay(), request.essay())
                 && jsonEquals(stored.prompt(), request.promptSnapshot())
-                && jsonEquals(stored.rubric(), request.rubric())
+                && (stored.rubric() == null ? request.rubric() == null
+                    : request.rubric() != null && jsonEquals(stored.rubric(), request.rubric()))
                 && (stored.recordings() == null ? request.recordings() == null
                     : request.recordings() != null && jsonEquals(stored.recordings(), request.recordings()));
     }
@@ -115,7 +116,8 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     public Optional<ReviewResult> find(UUID reviewId, UUID learnerId) {
         return jdbc.query("""
                 SELECT h.id,j.status,j.requested_examiner_id,h.band,h.criteria::text AS criteria,h.error_codes,h.feedback,
-                       h.annotations::text AS annotations,h.speaking_detail::text AS speaking_detail
+                       h.annotations::text AS annotations,h.speaking_detail::text AS speaking_detail,
+                       h.checklist::text AS checklist
                 FROM human_review_submissions h JOIN grading_jobs j ON j.human_review_submission_id=h.id
                 WHERE h.id=:id AND h.learner_id=:learnerId
                 """, new MapSqlParameterSource("id", reviewId).addValue("learnerId", learnerId), (row, index) -> {
@@ -128,9 +130,12 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 Array codes = row.getArray("error_codes");
                 String marked = row.getString("annotations");
                 String detail = row.getString("speaking_detail");
+                String criteria = row.getString("criteria");
+                String checklist = row.getString("checklist");
                 return new ReviewResult(row.getObject("id", UUID.class), status, row.getBigDecimal("band"),
-                        json.readTree(row.getString("criteria")), codes(codes), row.getString("feedback"),
-                        marked == null ? null : json.readTree(marked), examiner, detail == null ? null : json.readTree(detail));
+                        criteria == null ? null : json.readTree(criteria), codes(codes), row.getString("feedback"),
+                        marked == null ? null : json.readTree(marked), examiner, detail == null ? null : json.readTree(detail),
+                        checklist == null ? null : json.readTree(checklist));
             } catch (JsonProcessingException exception) {
                 throw new IllegalStateException("Stored human review criteria are invalid", exception);
             }
@@ -141,7 +146,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     @Transactional
     public Optional<Completed> complete(UUID jobId, UUID examinerId, BigDecimal band, JsonNode criteria,
                                         List<String> errorCodes, String feedback, JsonNode annotations,
-                                        JsonNode speakingDetail) {
+                                        JsonNode speakingDetail, JsonNode checklist) {
         Job job = jdbc.query("""
                 SELECT human_review_submission_id,assigned_examiner_id,status,user_id,skill
                 FROM grading_jobs WHERE id=:id AND grading_mode='HUMAN' FOR UPDATE
@@ -152,7 +157,8 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 .stream().findFirst().orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
         if (job.submissionId() == null) throw new AssessmentNotFoundException("Không tìm thấy bài viết cần giám khảo chấm.");
         if ("COMPLETED".equals(job.status())) {
-            if (alreadyCompleted(job.submissionId(), band, criteria, errorCodes, feedback, annotations, speakingDetail)) return Optional.empty();
+            if (alreadyCompleted(job.submissionId(), band, criteria, errorCodes, feedback, annotations, speakingDetail,
+                    checklist)) return Optional.empty();
             throw new RevisionConflictException("Bài chấm này đã được hoàn thành trước đó.");
         }
         // The learner gave the job up while the examiner was still writing: nothing is graded after that.
@@ -161,14 +167,17 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
             throw new AssessmentAccessDeniedException("Vui lòng nhận bài chấm trước khi hoàn thành.");
         }
         int changed = jdbc.update("""
-                UPDATE human_review_submissions SET band=:band,criteria=CAST(:criteria AS jsonb),
-                    error_codes=CAST(:codes AS varchar[]),feedback=:feedback,annotations=CAST(:annotations AS jsonb),
-                    speaking_detail=CAST(:detail AS jsonb),completed_at=CURRENT_TIMESTAMP
-                WHERE id=:id AND band IS NULL
-                """, new MapSqlParameterSource("band", band).addValue("criteria", criteria.toString())
-                .addValue("codes", stringArray(errorCodes)).addValue("feedback", feedback)
+                UPDATE human_review_submissions SET band=CAST(:band AS numeric),criteria=CAST(:criteria AS jsonb),
+                    error_codes=CAST(:codes AS varchar[]),feedback=CAST(:feedback AS text),
+                    annotations=CAST(:annotations AS jsonb),speaking_detail=CAST(:detail AS jsonb),
+                    checklist=CAST(:checklist AS jsonb),completed_at=CURRENT_TIMESTAMP
+                WHERE id=:id AND completed_at IS NULL
+                """, new MapSqlParameterSource().addValue("band", band, Types.NUMERIC)
+                .addValue("criteria", criteria == null ? null : criteria.toString(), Types.VARCHAR)
+                .addValue("codes", stringArray(errorCodes)).addValue("feedback", feedback, Types.VARCHAR)
                 .addValue("annotations", annotations == null ? null : annotations.toString(), Types.VARCHAR)
                 .addValue("detail", speakingDetail == null ? null : speakingDetail.toString(), Types.VARCHAR)
+                .addValue("checklist", checklist == null ? null : checklist.toString(), Types.VARCHAR)
                 .addValue("id", job.submissionId()));
         if (changed != 1) throw new RevisionConflictException("Bài chấm này đã được hoàn thành trước đó.");
         jdbc.update("UPDATE grading_jobs SET status='PROCESSING' WHERE id=:id AND status='QUEUED' AND assigned_examiner_id=:examiner",
@@ -192,18 +201,47 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     }
 
     private boolean alreadyCompleted(UUID submissionId, BigDecimal band, JsonNode criteria, List<String> errors,
-                                     String feedback, JsonNode annotations, JsonNode speakingDetail) {
+                                     String feedback, JsonNode annotations, JsonNode speakingDetail, JsonNode checklist) {
         return Boolean.TRUE.equals(jdbc.query("""
-                SELECT band=:band AND criteria=CAST(:criteria AS jsonb) AND error_codes=CAST(:codes AS varchar[])
-                    AND feedback=:feedback AND annotations IS NOT DISTINCT FROM CAST(:annotations AS jsonb)
+                SELECT completed_at IS NOT NULL
+                    AND band IS NOT DISTINCT FROM CAST(:band AS numeric)
+                    AND criteria IS NOT DISTINCT FROM CAST(:criteria AS jsonb)
+                    AND error_codes IS NOT DISTINCT FROM CAST(:codes AS varchar[])
+                    AND feedback IS NOT DISTINCT FROM CAST(:feedback AS text)
+                    AND annotations IS NOT DISTINCT FROM CAST(:annotations AS jsonb)
                     AND speaking_detail IS NOT DISTINCT FROM CAST(:detail AS jsonb)
+                    AND checklist IS NOT DISTINCT FROM CAST(:checklist AS jsonb)
                 FROM human_review_submissions WHERE id=:id
-                """, new MapSqlParameterSource("band", band).addValue("criteria", criteria.toString())
-                .addValue("codes", stringArray(errors)).addValue("feedback", feedback)
+                """, new MapSqlParameterSource().addValue("band", band, Types.NUMERIC)
+                .addValue("criteria", criteria == null ? null : criteria.toString(), Types.VARCHAR)
+                .addValue("codes", stringArray(errors)).addValue("feedback", feedback, Types.VARCHAR)
                 .addValue("annotations", annotations == null ? null : annotations.toString(), Types.VARCHAR)
                 .addValue("detail", speakingDetail == null ? null : speakingDetail.toString(), Types.VARCHAR)
+                .addValue("checklist", checklist == null ? null : checklist.toString(), Types.VARCHAR)
                 .addValue("id", submissionId),
                 (row, index) -> row.getBoolean(1)).stream().findFirst().orElse(false));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<List<String>> checklistCodesOf(UUID jobId) {
+        return jdbc.query("""
+                SELECT (h.prompt_snapshot->'checklist')::text AS checklist FROM grading_jobs j
+                JOIN human_review_submissions h ON h.id=j.human_review_submission_id
+                WHERE j.id=:id AND j.grading_mode='HUMAN' AND h.task='SHORT'
+                """, new MapSqlParameterSource("id", jobId), (row, index) -> codesOfChecklist(row.getString("checklist")))
+                .stream().findFirst();
+    }
+
+    private List<String> codesOfChecklist(String stored) {
+        if (stored == null) return List.of();
+        try {
+            List<String> codes = new java.util.ArrayList<>();
+            for (JsonNode item : json.readTree(stored)) codes.add(item.path("code").asText());
+            return List.copyOf(codes);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Stored human review checklist is invalid", exception);
+        }
     }
 
     @Override
@@ -319,7 +357,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 .addValue("learnerId", review.learnerId()).addValue("sourceSubmissionId", review.sourceSubmissionId())
                 .addValue("source", review.source()).addValue("skill", review.skill()).addValue("task", review.task())
                 .addValue("prompt", write(review.promptSnapshot())).addValue("essay", review.essay())
-                .addValue("rubric", write(review.rubric()))
+                .addValue("rubric", review.rubric() == null ? null : write(review.rubric()), Types.VARCHAR)
                 .addValue("recordings", review.recordings() == null ? null : write(review.recordings()), Types.VARCHAR);
     }
 

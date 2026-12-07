@@ -35,13 +35,24 @@ public class HumanReviewCompletedAnnouncer {
         this.events = events;
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
     public void announce(UUID learnerId, UUID reviewSubmissionId, UUID sourceSubmissionId,
                          List<HumanReviewCompletedV1.Criterion> criteria,
                          List<HumanReviewCompletedV1.ErrorCodeCount> errorCodes, Instant occurredAt) {
+        announce(learnerId, reviewSubmissionId, sourceSubmissionId, criteria, errorCodes, null, occurredAt);
+    }
+
+    /**
+     * {@code checklist} is the examiner's judgment of each item of a short writing review, which has no criterion bands;
+     * null for every other review, and then the event leaves the field out.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void announce(UUID learnerId, UUID reviewSubmissionId, UUID sourceSubmissionId,
+                         List<HumanReviewCompletedV1.Criterion> criteria,
+                         List<HumanReviewCompletedV1.ErrorCodeCount> errorCodes,
+                         List<HumanReviewCompletedV1.ChecklistItem> checklist, Instant occurredAt) {
         UUID eventId = UUID.randomUUID();
         var event = new HumanReviewCompletedV1(eventId, HumanReviewCompletedV1.EVENT_TYPE, occurredAt, learnerId,
-                reviewSubmissionId, sourceSubmissionId, criteria, errorCodes);
+                reviewSubmissionId, sourceSubmissionId, criteria, errorCodes, checklist);
         try {
             outbox.save(OutboxEvent.pending(eventId, AGGREGATE_TYPE, reviewSubmissionId.toString(),
                     HumanReviewCompletedV1.EVENT_TYPE, json.writeValueAsString(event), occurredAt));

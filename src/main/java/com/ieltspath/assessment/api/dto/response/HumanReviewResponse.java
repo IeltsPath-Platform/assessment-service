@@ -8,18 +8,19 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
+/** {@code checklist} is the examiner's PASS/FAIL per item of a short writing review, which has no band or criteria. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record HumanReviewResponse(UUID requestId, UUID reviewSubmissionId, String status, BigDecimal band,
                                  JsonNode criteria, List<String> errorCodes, String feedback, JsonNode annotations,
-                                 UUID examinerId, JsonNode speakingDetail) {
+                                 UUID examinerId, JsonNode speakingDetail, JsonNode checklist) {
     public static HumanReviewResponse created(HumanReviewStore.Review review) {
         return new HumanReviewResponse(review.requestId(), review.reviewSubmissionId(), review.status(), null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     public static HumanReviewResponse result(HumanReviewStore.ReviewResult result) {
         return new HumanReviewResponse(null, result.reviewSubmissionId(), result.status(), result.band(),
                 result.criteria(), result.errorCodes(), result.feedback(), result.annotations(), result.examinerId(),
-                result.speakingDetail());
+                result.speakingDetail(), result.checklist());
     }
 }

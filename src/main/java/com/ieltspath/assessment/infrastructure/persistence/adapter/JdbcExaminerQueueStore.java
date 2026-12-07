@@ -137,14 +137,21 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                   COALESCE(l.text_payload,h.essay_text) AS essay,
                   COALESCE(i.answer_snapshot->'answerSpec'->>'task',l.prompt_snapshot->>'task',h.task) AS task,
                   h.rubric_snapshot::text AS rubric,h.source,h.prompt_snapshot->'images' AS images,
-                  j.skill,h.recordings::text AS recordings
+                  j.skill,h.recordings::text AS recordings,(h.prompt_snapshot->'checklist')::text AS checklist
                 """+FROM+" WHERE j.id=:id AND j.grading_mode='HUMAN'",Map.of("id",id), (r,n) -> {
             JsonNode rubric = null;
             List<PromptImage> images = List.of();
             List<Recording> recordings = new ArrayList<>();
+            List<ChecklistItem> checklist = new ArrayList<>();
             try {
                 if (r.getString("rubric") != null) rubric = json.readTree(r.getString("rubric"));
                 if (r.getString("images") != null) images = PromptImage.listOf(json.readTree(r.getString("images")));
+                // Only a short writing review keeps checklist items in its prompt snapshot.
+                if (r.getString("checklist") != null && "SHORT".equals(r.getString("task"))) {
+                    for (JsonNode item : json.readTree(r.getString("checklist"))) {
+                        checklist.add(new ChecklistItem(item.path("code").asText(), item.path("criterion").asText()));
+                    }
+                }
                 if (r.getString("recordings") != null) {
                     int index = 0;
                     for (JsonNode recording : json.readTree(r.getString("recordings"))) {
@@ -157,7 +164,7 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
             }
             return new Essay(id,r.getObject("attempt_id",UUID.class),r.getObject("attempt_item_id",UUID.class),
                     r.getString("prompt"),r.getString("essay"),r.getString("task"),rubric,r.getString("source"),images,
-                    r.getString("skill"),recordings);
+                    r.getString("skill"),recordings,checklist);
         }).stream().findFirst();
     }
     @Override @Transactional(propagation=Propagation.MANDATORY)

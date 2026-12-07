@@ -138,6 +138,66 @@ class InternalHumanReviewControllerTest {
 
     @Test
     @WithMockUser(roles = "EXAMINER")
+    void aShortWritingReviewCarriesItsChecklistInsteadOfBandsAndFeedback() throws Exception {
+        UUID examinerId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        when(currentUser.requireUserId()).thenReturn(examinerId);
+        mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", jobId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"errorCodes":[],"checklist":[{"code":"OV_TREND","judgment":"PASS"},
+                                                              {"code":"DATA_FIG","judgment":"FAIL"}]}
+                                """))
+                .andExpect(status().isNoContent());
+        var command = org.mockito.ArgumentCaptor.forClass(
+                com.ieltspath.assessment.application.command.CompleteHumanReviewCommand.class);
+        verify(service).complete(org.mockito.ArgumentMatchers.eq(jobId), org.mockito.ArgumentMatchers.eq(examinerId),
+                command.capture());
+        org.junit.jupiter.api.Assertions.assertNull(command.getValue().band());
+        org.junit.jupiter.api.Assertions.assertNull(command.getValue().criteria());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(
+                new com.ieltspath.assessment.application.command.CompleteHumanReviewCommand.ChecklistJudgment("OV_TREND", "PASS"),
+                new com.ieltspath.assessment.application.command.CompleteHumanReviewCommand.ChecklistJudgment("DATA_FIG", "FAIL")),
+                command.getValue().checklist());
+    }
+
+    @Test
+    @WithMockUser(roles = "EXAMINER")
+    void rejectsAReviewWithNeitherBandsNorAChecklistAndAJudgmentThatIsNotPassOrFail() throws Exception {
+        for (String body : new String[] {
+                "{\"errorCodes\":[]}",
+                "{\"errorCodes\":[],\"feedback\":\"f\"}",
+                "{\"errorCodes\":[],\"checklist\":[]}",
+                "{\"errorCodes\":[],\"checklist\":[{\"code\":\"OV_TREND\",\"judgment\":\"MAYBE\"}]}"}) {
+            mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "CUSTOMER")
+    void aShortWritingReviewIsRequestedWithoutARubricButAnotherTaskIsNot() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        UUID learnerId = UUID.randomUUID();
+        when(currentUser.requireUserId()).thenReturn(learnerId);
+        when(service.create(org.mockito.ArgumentMatchers.any())).thenReturn(
+                new HumanReviewStore.Review(requestId, UUID.randomUUID(), "PENDING"));
+        String template = """
+                {"requestId":"%s","learnerId":"%s","sourceSubmissionId":"%s","source":"LESSON",
+                 "task":"%s","promptSnapshot":{"stem":"Describe the chart.","checklist":[{"code":"A","criterion":"x"}]},
+                 "essay":"Essay text.","examinerId":"%s"}
+                """;
+        mvc.perform(post("/internal/assessments/human-reviews").contentType(MediaType.APPLICATION_JSON)
+                        .content(template.formatted(requestId, learnerId, UUID.randomUUID(), "SHORT", UUID.randomUUID())))
+                .andExpect(status().isAccepted());
+        mvc.perform(post("/internal/assessments/human-reviews").contentType(MediaType.APPLICATION_JSON)
+                        .content(template.formatted(requestId, learnerId, UUID.randomUUID(), "TASK_2", UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles = "EXAMINER")
     void rejectsBandsOutsideTheIeltsRange() throws Exception {
         mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)

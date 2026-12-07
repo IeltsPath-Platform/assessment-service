@@ -46,7 +46,7 @@ public class InternalHumanReviewController {
                 ? null : json.valueToTree(request.recordings());
         HumanReviewStore.Review review = reviews.create(new HumanReviewStore.CreateReview(request.requestId(),
                 learnerId, request.sourceSubmissionId(), request.source().name(), request.resolvedSkill(), request.task(),
-                request.promptSnapshot(), request.essay(), request.rubric(), recordings, request.examinerId()));
+                request.promptSnapshot(), request.essay(), request.rubricOrNull(), recordings, request.examinerId()));
         return HumanReviewResponse.created(review);
     }
 

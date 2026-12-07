@@ -21,12 +21,14 @@ public record CreateHumanReviewRequest(
         @NotNull Source source,
         /** WRITING (the default when left out) or SPEAKING. */
         @Pattern(regexp = "WRITING|SPEAKING", message = "Kỹ năng chấm bài phải là WRITING hoặc SPEAKING.") String skill,
-        /** Writing only. */
-        @Pattern(regexp = "TASK_[12]", message = "Bài viết phải thuộc Task 1 hoặc Task 2.") String task,
+        /** Writing only: Task 1, Task 2 or a short writing answer. */
+        @Pattern(regexp = "TASK_[12]|SHORT", message = "Bài viết phải thuộc Task 1, Task 2 hoặc là bài viết ngắn.") String task,
+        /** A short writing answer lists its checklist items here, as {@code checklist: [{code, criterion}]}. */
         @NotNull JsonNode promptSnapshot,
         /** Writing only. */
         String essay,
-        @NotNull JsonNode rubric,
+        /** Left out only by a short writing answer, which has no rubric. */
+        JsonNode rubric,
         /** Speaking only: the answered questions, with where each recording is stored. */
         @Size(max = 60, message = "Một bài Speaking có tối đa 60 bản ghi.") List<@Valid @NotNull Recording> recordings,
         /** The examiner the learner chose to grade this answer. */
@@ -45,14 +47,24 @@ public record CreateHumanReviewRequest(
         return skill == null || skill.isBlank() ? "WRITING" : skill;
     }
 
-    /** A Writing review needs its essay and task and no recordings; a Speaking review needs recordings and no essay. */
+    /**
+     * A Writing review needs its essay and task and no recordings; a Speaking review needs recordings and no essay. Every
+     * review but a short writing answer needs its rubric.
+     */
     @JsonIgnore
-    @AssertTrue(message = "Bài viết cần có đề Task 1 hoặc Task 2 và nội dung bài viết; bài nói cần có bản ghi âm.")
+    @AssertTrue(message = "Bài viết cần có đề (Task 1, Task 2 hoặc viết ngắn), nội dung bài viết và tiêu chí chấm; bài nói cần có bản ghi âm.")
     public boolean isShapeValid() {
+        boolean hasRubric = rubric != null && !rubric.isNull();
         if ("SPEAKING".equals(resolvedSkill())) {
             return recordings != null && !recordings.isEmpty()
-                    && (essay == null || essay.isBlank()) && task == null;
+                    && (essay == null || essay.isBlank()) && task == null && hasRubric;
         }
-        return task != null && essay != null && !essay.isBlank() && (recordings == null || recordings.isEmpty());
+        return task != null && essay != null && !essay.isBlank() && (recordings == null || recordings.isEmpty())
+                && (hasRubric || "SHORT".equals(task));
+    }
+
+    /** The rubric, or null when none was sent (a short writing answer has none). */
+    public JsonNode rubricOrNull() {
+        return rubric == null || rubric.isNull() ? null : rubric;
     }
 }

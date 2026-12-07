@@ -1,6 +1,7 @@
 package com.ieltspath.assessment.api.exception;
 
 import com.ieltspath.commonsecurity.error.VietnameseErrorMessages;
+import com.ieltspath.assessment.application.exception.ChecklistIncompleteException;
 import com.ieltspath.assessment.application.exception.EntitlementUnavailableException;
 import com.ieltspath.assessment.application.exception.PremiumRequiredException;
 import com.ieltspath.assessment.application.exception.ContentUnavailableException;
@@ -142,6 +143,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UnknownErrorCodeException.class)
     public ResponseEntity<ErrorResponse> unknownErrorCode(UnknownErrorCodeException e, HttpServletRequest r) {
         return build(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage(), r.getRequestURI(), null, "UNKNOWN_ERROR_CODE");
+    }
+
+    @ExceptionHandler(ChecklistIncompleteException.class)
+    public ResponseEntity<ErrorResponse> checklistIncomplete(ChecklistIncompleteException e, HttpServletRequest r) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage(), r.getRequestURI(),
+                Map.of("expectedCodes", String.join(",", e.getExpectedCodes())), "CHECKLIST_INCOMPLETE");
     }
 
     @ExceptionHandler(ContentUnavailableException.class)

@@ -19,10 +19,18 @@ public interface HumanReviewStore {
     UUID jobIdOf(UUID reviewSubmissionId);
     /**
      * Stores the examiner's review and finishes the job. Returns who must be told when this call finished it, and empty
-     * when the same review had already been stored (a repeated request), so the learner is told once.
+     * when the same review had already been stored (a repeated request), so the learner is told once. A short writing
+     * review is stored with a null {@code band}, {@code criteria} and (optionally) {@code feedback}, and the examiner's
+     * {@code checklist} judgments instead; every other review has a null {@code checklist}.
      */
     Optional<Completed> complete(UUID jobId, UUID examinerId, BigDecimal band, JsonNode criteria, List<String> errorCodes,
-                                 String feedback, JsonNode annotations, JsonNode speakingDetail);
+                                 String feedback, JsonNode annotations, JsonNode speakingDetail, JsonNode checklist);
+
+    /**
+     * The codes of the checklist items of a short writing review job, in the order they were requested; empty when the job
+     * is not a short writing review.
+     */
+    Optional<List<String>> checklistCodesOf(UUID jobId);
 
     /** How many recordings a Speaking review job lists; empty when the job is not a Speaking review. */
     Optional<Integer> recordingCountOf(UUID jobId);
@@ -64,10 +72,21 @@ public interface HumanReviewStore {
         }
     }
     record Review(UUID requestId, UUID reviewSubmissionId, String status) {}
-    /** {@code speakingDetail} is what a Speaking examiner added to the bands (notes, per-question comments, summary); null otherwise. */
+    /**
+     * {@code speakingDetail} is what a Speaking examiner added to the bands (notes, per-question comments, summary); null
+     * otherwise. {@code checklist} is the examiner's {@code [{code, judgment}]} of a short writing review, which has no
+     * band and no criteria; null otherwise.
+     */
     record ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
                         List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId,
-                        JsonNode speakingDetail) {
+                        JsonNode speakingDetail, JsonNode checklist) {
+        public ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
+                            List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId,
+                            JsonNode speakingDetail) {
+            this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId,
+                    speakingDetail, null);
+        }
+
         public ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
                             List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId) {
             this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId, null);
