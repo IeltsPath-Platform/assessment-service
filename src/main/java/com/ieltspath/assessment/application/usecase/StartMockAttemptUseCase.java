@@ -3,7 +3,6 @@ package com.ieltspath.assessment.application.usecase;
 import com.ieltspath.assessment.application.exception.PremiumRequiredException;
 import com.ieltspath.assessment.application.port.ContentPackageProvider;
 import com.ieltspath.assessment.application.port.LearnerEntitlement;
-import com.ieltspath.assessment.application.result.AssessmentAttemptResult;
 import com.ieltspath.assessment.domain.exception.AssessmentNotFoundException;
 import com.ieltspath.assessment.domain.exception.PackageNotAttemptableException;
 import com.ieltspath.assessment.domain.service.MockExamClock;
@@ -31,7 +30,7 @@ public class StartMockAttemptUseCase {
         this.creator = creator;
     }
 
-    public AssessmentAttemptResult execute(UUID userId, UUID packageVersionId) {
+    public MockAttemptCreator.Started execute(UUID userId, UUID requestId, UUID packageVersionId) {
         var version = content.findPackageVersion(packageVersionId)
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy phiên bản đề thi thử."));
         if (!"MOCK_TEST".equals(version.packageType())) {
@@ -42,7 +41,7 @@ public class StartMockAttemptUseCase {
         List<ContentPackageProvider.Section> sections = version.sections().stream()
                 .sorted(Comparator.comparingInt(ContentPackageProvider.Section::sortOrder)).toList();
         requireFullExam(sections);
-        return creator.create(userId, version, sections, premium);
+        return creator.create(userId, requestId, version, sections, premium);
     }
 
     /** The four skills in exam order, each with a clock on its first section; Content checks the same when publishing. */

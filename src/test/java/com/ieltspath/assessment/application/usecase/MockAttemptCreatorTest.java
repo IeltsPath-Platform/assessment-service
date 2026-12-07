@@ -1,0 +1,141 @@
+package com.ieltspath.assessment.application.usecase;
+
+import com.ieltspath.assessment.application.port.ContentPackageProvider;
+import com.ieltspath.assessment.application.port.MockAttemptStarts;
+import com.ieltspath.assessment.application.port.PlacementAttemptLock;
+import com.ieltspath.assessment.application.result.AssessmentAttemptResult;
+import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
+import com.ieltspath.assessment.domain.exception.AssessmentNotFoundException;
+import com.ieltspath.assessment.domain.exception.MockLimitReachedException;
+import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
+import com.ieltspath.assessment.domain.vo.AttemptChannel;
+import com.ieltspath.assessment.domain.vo.AttemptMode;
+import com.ieltspath.assessment.domain.vo.AttemptScope;
+import com.ieltspath.assessment.domain.vo.AttemptStatus;
+import com.ieltspath.assessment.domain.vo.AttemptType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class MockAttemptCreatorTest {
+    private final UUID userId = UUID.randomUUID();
+    private final UUID requestId = UUID.randomUUID();
+    private AssessmentAttemptRepository attempts;
+    private MockAttemptStarts starts;
+    private AttemptCreator creator;
+    private MockExamProgress progress;
+    private MockAttemptCreator mockCreator;
+    private ContentPackageProvider.PackageVersion version;
+
+    @BeforeEach
+    void setUp() {
+        attempts = mock(AssessmentAttemptRepository.class);
+        starts = mock(MockAttemptStarts.class);
+        creator = mock(AttemptCreator.class);
+        progress = mock(MockExamProgress.class);
+        mockCreator = new MockAttemptCreator(attempts, starts, mock(PlacementAttemptLock.class), creator, progress, 1, 3);
+        version = new ContentPackageProvider.PackageVersion(UUID.randomUUID(), UUID.randomUUID(), "MOCK_TEST", List.of(),
+                null, null);
+    }
+
+    @Test
+    void aRepeatedRequestReturnsTheAttemptItOpenedAndOpensNothing() {
+        var opened = attempt(AttemptStatus.IN_PROGRESS);
+        when(starts.findAttemptId(requestId, userId)).thenReturn(Optional.of(opened.getId()));
+        when(attempts.findById(opened.getId())).thenReturn(Optional.of(opened));
+
+        var started = mockCreator.create(userId, requestId, version, List.of(), false);
+
+        assertThat(started.created()).isFalse();
+        assertThat(started.attempt().id()).isEqualTo(opened.getId());
+        verify(creator, never()).create(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRequestIdUsedByAnotherLearnerIsRefused() {
+        when(starts.usedByAnotherLearner(requestId, userId)).thenReturn(true);
+
+        assertThatThrownBy(() -> mockCreator.create(userId, requestId, version, List.of(), false))
+                .isInstanceOf(AssessmentNotFoundException.class);
+    }
+
+    @Test
+    void anExamAlreadyOpenIsReturnedInsteadOfOpeningASecond() {
+        var open = attempt(AttemptStatus.IN_PROGRESS);
+        when(attempts.findRunningMockAttempt(userId)).thenReturn(Optional.of(open));
+
+        var started = mockCreator.create(userId, requestId, version, List.of(), true);
+
+        assertThat(started.created()).isFalse();
+        assertThat(started.attempt().id()).isEqualTo(open.getId());
+        verify(starts, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void anExamNobodyFinishedIsClosedFirstSoItDoesNotBlockTheNextOne() {
+        var abandoned = attempt(AttemptStatus.IN_PROGRESS);
+        when(attempts.findRunningMockAttempt(userId)).thenReturn(Optional.of(abandoned));
+        when(progress.advance(eq(abandoned), any(Instant.class))).thenAnswer(call -> {
+            abandoned.submit(Instant.now());
+            return true;
+        });
+        var fresh = attempt(AttemptStatus.IN_PROGRESS);
+        opens(fresh);
+
+        var started = mockCreator.create(userId, requestId, version, List.of(), true);
+
+        assertThat(started.created()).isTrue();
+        assertThat(started.attempt().id()).isEqualTo(fresh.getId());
+    }
+
+    @Test
+    void theLimitOfTheLastDayStopsANewStartAndTheLimitDependsOnPremium() {
+        when(attempts.countMockAttemptsSince(eq(userId), any(Instant.class))).thenReturn(1L);
+
+        assertThatThrownBy(() -> mockCreator.create(userId, requestId, version, List.of(), false))
+                .isInstanceOf(MockLimitReachedException.class);
+        verify(creator, never()).create(any(), any(), any(), any(), any(), any(), any(), any());
+
+        var fresh = attempt(AttemptStatus.IN_PROGRESS);
+        opens(fresh);
+        assertThat(mockCreator.create(userId, requestId, version, List.of(), true).created()).isTrue();
+    }
+
+    @Test
+    void aNewExamIsOpenedAndRememberedUnderItsRequest() {
+        var fresh = attempt(AttemptStatus.IN_PROGRESS);
+        opens(fresh);
+
+        var started = mockCreator.create(userId, requestId, version, List.of(), false);
+
+        assertThat(started.created()).isTrue();
+        verify(progress).begin(fresh);
+        verify(starts).record(requestId, userId, fresh.getId());
+    }
+
+    private void opens(AssessmentAttempt fresh) {
+        when(creator.create(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(AssessmentAttemptResult.from(fresh));
+        when(attempts.findById(fresh.getId())).thenReturn(Optional.of(fresh));
+    }
+
+    private AssessmentAttempt attempt(AttemptStatus status) {
+        Instant now = Instant.now();
+        return new AssessmentAttempt(UUID.randomUUID(), userId, UUID.randomUUID(), AttemptType.MOCK, AttemptMode.TIMED,
+                AttemptChannel.WEB, status, now, null, null, 0, now, now, null, UUID.randomUUID(), AttemptScope.FULL,
+                null, null);
+    }
+}

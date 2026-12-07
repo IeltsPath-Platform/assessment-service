@@ -15,6 +15,8 @@ public interface AssessmentAttemptRepository {
     long countPlacementAttemptsSince(UUID userId, Instant since);
     /** Mock attempts started since then, not counting cancelled ones: a refunded attempt gives its slot back. */
     long countMockAttemptsSince(UUID userId, Instant since);
+    /** The learner's mock attempt that is still in progress, if any; a learner has at most one. */
+    Optional<AssessmentAttempt> findRunningMockAttempt(UUID userId);
     /** Mock attempts still running, oldest first, for the job that closes the ones whose time has run out. */
     List<UUID> findRunningMockAttemptIds(int limit);
     /** The attempt, locked for this transaction, unless another instance holds it or it is no longer running. */

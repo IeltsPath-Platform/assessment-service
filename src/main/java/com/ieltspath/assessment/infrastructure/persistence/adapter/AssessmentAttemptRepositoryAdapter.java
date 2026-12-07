@@ -29,6 +29,11 @@ public class AssessmentAttemptRepositoryAdapter implements AssessmentAttemptRepo
                 com.ieltspath.assessment.domain.vo.AttemptType.MOCK, since,
                 com.ieltspath.assessment.domain.vo.AttemptStatus.CANCELLED);
     }
+    public Optional<AssessmentAttempt> findRunningMockAttempt(UUID userId) {
+        return repository.findFirstByUserIdAndAttemptTypeAndStatusOrderByCreatedAtDesc(userId,
+                com.ieltspath.assessment.domain.vo.AttemptType.MOCK,
+                com.ieltspath.assessment.domain.vo.AttemptStatus.IN_PROGRESS).map(mapper::toDomain);
+    }
     public List<UUID> findRunningMockAttemptIds(int limit) {
         return repository.findRunningMockAttemptIds(org.springframework.data.domain.PageRequest.of(0, limit));
     }

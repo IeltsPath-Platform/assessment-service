@@ -1,5 +1,6 @@
 package com.ieltspath.assessment.infrastructure.persistence;
 
+import com.ieltspath.assessment.application.port.MockAttemptStarts;
 import com.ieltspath.assessment.application.usecase.MockExamSweeper;
 import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ class MockExamPersistenceIntegrationTest {
 
     @Autowired AssessmentAttemptRepository attempts;
     @Autowired MockExamSweeper sweeper;
+    @Autowired MockAttemptStarts starts;
     @Autowired JdbcTemplate jdbc;
 
     @Test
@@ -102,6 +104,23 @@ class MockExamPersistenceIntegrationTest {
         Timestamp submitted = jdbc.queryForObject("SELECT submitted_at FROM assessment_attempts WHERE id=?",
                 Timestamp.class, attempt);
         assertEquals(started.plusSeconds(1800 + 840).toEpochMilli(), submitted.toInstant().toEpochMilli());
+    }
+
+    @Test
+    void aStartRequestIsRememberedForItsLearnerOnlyAndGoesWithItsAttempt() {
+        UUID learner = UUID.randomUUID();
+        UUID attempt = insert(learner, "MOCK", "IN_PROGRESS", Instant.now());
+        UUID request = UUID.randomUUID();
+
+        starts.record(request, learner, attempt);
+
+        assertEquals(attempt, starts.findAttemptId(request, learner).orElseThrow());
+        assertTrue(starts.findAttemptId(request, UUID.randomUUID()).isEmpty());
+        assertTrue(starts.usedByAnotherLearner(request, UUID.randomUUID()));
+        assertTrue(!starts.usedByAnotherLearner(request, learner));
+
+        jdbc.update("DELETE FROM assessment_attempts WHERE id=?", attempt);
+        assertTrue(starts.findAttemptId(request, learner).isEmpty());
     }
 
     private UUID insert(UUID learner, String type, String status, Instant createdAt) {

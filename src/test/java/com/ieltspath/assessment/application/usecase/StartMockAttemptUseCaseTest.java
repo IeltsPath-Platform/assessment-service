@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 class StartMockAttemptUseCaseTest {
     private final UUID userId = UUID.randomUUID();
     private final UUID versionId = UUID.randomUUID();
+    private final UUID requestId = UUID.randomUUID();
     private ContentPackageProvider content;
     private LearnerEntitlement entitlement;
     private MockAttemptCreator creator;
@@ -42,12 +43,12 @@ class StartMockAttemptUseCaseTest {
     @Test
     void startsAFullExamForAFreeLearnerAndPassesThePremiumFlag() {
         offer("MOCK_TEST", null, fullExam());
-        var started = mock(AssessmentAttemptResult.class);
-        when(creator.create(any(), any(), any(), anyBoolean())).thenReturn(started);
+        var started = new MockAttemptCreator.Started(mock(AssessmentAttemptResult.class), true);
+        when(creator.create(any(), any(), any(), any(), anyBoolean())).thenReturn(started);
 
-        assertThat(useCase.execute(userId, versionId)).isSameAs(started);
+        assertThat(useCase.execute(userId, requestId, versionId)).isSameAs(started);
 
-        verify(creator).create(any(), any(), any(), org.mockito.ArgumentMatchers.eq(false));
+        verify(creator).create(any(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(false));
     }
 
     @Test
@@ -56,10 +57,10 @@ class StartMockAttemptUseCaseTest {
         offer("MOCK_TEST", null, shuffled);
         when(entitlement.premium()).thenReturn(true);
 
-        useCase.execute(userId, versionId);
+        useCase.execute(userId, requestId, versionId);
 
         var sections = org.mockito.ArgumentCaptor.<List<Section>>captor();
-        verify(creator).create(any(), any(), sections.capture(), org.mockito.ArgumentMatchers.eq(true));
+        verify(creator).create(any(), any(), any(), sections.capture(), org.mockito.ArgumentMatchers.eq(true));
         assertThat(sections.getValue()).extracting(Section::skill)
                 .containsExactly("LISTENING", "LISTENING", "READING", "WRITING", "SPEAKING");
     }
@@ -68,8 +69,8 @@ class StartMockAttemptUseCaseTest {
     void aPremiumTaggedTestIsRefusedToAFreeLearner() {
         offer("MOCK_TEST", "PREMIUM_PRACTICE", fullExam());
 
-        assertThatThrownBy(() -> useCase.execute(userId, versionId)).isInstanceOf(PremiumRequiredException.class);
-        verify(creator, never()).create(any(), any(), any(), anyBoolean());
+        assertThatThrownBy(() -> useCase.execute(userId, requestId, versionId)).isInstanceOf(PremiumRequiredException.class);
+        verify(creator, never()).create(any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -77,42 +78,42 @@ class StartMockAttemptUseCaseTest {
         offer("MOCK_TEST", "PREMIUM_PRACTICE", fullExam());
         when(entitlement.premium()).thenReturn(true);
 
-        useCase.execute(userId, versionId);
+        useCase.execute(userId, requestId, versionId);
 
-        verify(creator).create(any(), any(), any(), org.mockito.ArgumentMatchers.eq(true));
+        verify(creator).create(any(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true));
     }
 
     @Test
     void onlyAMockTestCanBeStartedHere() {
         offer("PRACTICE_TEST", null, fullExam());
 
-        assertThatThrownBy(() -> useCase.execute(userId, versionId)).isInstanceOf(PackageNotAttemptableException.class);
+        assertThatThrownBy(() -> useCase.execute(userId, requestId, versionId)).isInstanceOf(PackageNotAttemptableException.class);
     }
 
     @Test
     void anUnknownVersionIsNotFound() {
         when(content.findPackageVersion(versionId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(userId, versionId)).isInstanceOf(AssessmentNotFoundException.class);
+        assertThatThrownBy(() -> useCase.execute(userId, requestId, versionId)).isInstanceOf(AssessmentNotFoundException.class);
     }
 
     @Test
     void aTestMissingASkillOrAClockOrTheExamOrderIsRefused() {
         offer("MOCK_TEST", null, List.of(section("LISTENING", 1, 1800), section("READING", 2, 3600),
                 section("WRITING", 3, 3600)));
-        assertThatThrownBy(() -> useCase.execute(userId, versionId)).isInstanceOf(PackageNotAttemptableException.class)
+        assertThatThrownBy(() -> useCase.execute(userId, requestId, versionId)).isInstanceOf(PackageNotAttemptableException.class)
                 .hasMessageContaining("bốn kỹ năng");
 
         offer("MOCK_TEST", null, List.of(section("LISTENING", 1, null), section("READING", 2, 3600),
                 section("WRITING", 3, 3600), section("SPEAKING", 4, 840)));
-        assertThatThrownBy(() -> useCase.execute(userId, versionId)).isInstanceOf(PackageNotAttemptableException.class)
+        assertThatThrownBy(() -> useCase.execute(userId, requestId, versionId)).isInstanceOf(PackageNotAttemptableException.class)
                 .hasMessageContaining("thời gian");
 
         offer("MOCK_TEST", null, List.of(section("LISTENING", 1, 1800), section("READING", 2, 3600),
                 section("LISTENING", 3, null), section("WRITING", 4, 3600), section("SPEAKING", 5, 840)));
-        assertThatThrownBy(() -> useCase.execute(userId, versionId)).isInstanceOf(PackageNotAttemptableException.class)
+        assertThatThrownBy(() -> useCase.execute(userId, requestId, versionId)).isInstanceOf(PackageNotAttemptableException.class)
                 .hasMessageContaining("thứ tự");
-        verify(creator, never()).create(any(), any(), any(), anyBoolean());
+        verify(creator, never()).create(any(), any(), any(), any(), anyBoolean());
     }
 
     private void offer(String type, String requiredFeature, List<Section> sections) {

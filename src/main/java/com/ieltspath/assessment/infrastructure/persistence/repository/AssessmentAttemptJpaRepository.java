@@ -21,6 +21,10 @@ public interface AssessmentAttemptJpaRepository extends JpaRepository<Assessment
             + "com.ieltspath.assessment.domain.vo.AttemptStatus.IN_PROGRESS order by a.createdAt")
     List<UUID> findRunningMockAttemptIds(org.springframework.data.domain.Pageable page);
 
+    Optional<AssessmentAttemptJpaEntity> findFirstByUserIdAndAttemptTypeAndStatusOrderByCreatedAtDesc(UUID userId,
+            com.ieltspath.assessment.domain.vo.AttemptType attemptType,
+            com.ieltspath.assessment.domain.vo.AttemptStatus status);
+
     @org.springframework.data.jpa.repository.Query(value = "select * from assessment_attempts where id = :id "
             + "and status = 'IN_PROGRESS' for update skip locked", nativeQuery = true)
     Optional<AssessmentAttemptJpaEntity> lockRunningById(@org.springframework.data.repository.query.Param("id") UUID id);

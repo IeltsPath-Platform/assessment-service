@@ -4,4 +4,5 @@ import jakarta.validation.constraints.NotNull;
 
 import java.util.UUID;
 
-public record StartMockAttemptRequest(@NotNull UUID packageVersionId) {}
+/** {@code requestId} names the start: a repeat of it returns the attempt it opened. */
+public record StartMockAttemptRequest(@NotNull UUID requestId, @NotNull UUID packageVersionId) {}
