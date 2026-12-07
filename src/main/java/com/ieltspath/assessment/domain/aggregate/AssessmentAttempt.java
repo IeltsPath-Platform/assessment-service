@@ -150,16 +150,6 @@ public final class AssessmentAttempt {
         updatedAt = now;
     }
 
-    /** A mock exam that ended without a usable result is voided: it no longer counts against the learner's limit. */
-    public void voidMock(Instant now) {
-        if (attemptType != AttemptType.MOCK || status == AttemptStatus.IN_PROGRESS) {
-            throw new InvalidAssessmentStateException("Chỉ có thể hủy bài thi thử đã kết thúc.");
-        }
-        if (status == AttemptStatus.CANCELLED) return;
-        status = AttemptStatus.CANCELLED;
-        updatedAt = now;
-    }
-
     public boolean belongsTo(UUID currentUserId) { return userId.equals(currentUserId); }
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }

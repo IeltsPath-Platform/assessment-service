@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.*;
+import com.ieltspath.assessment.domain.vo.AttemptType;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -71,7 +72,9 @@ public class AssessmentCompletedEventFactory {
                 AssessmentCompletedV2.SOURCE, new AssessmentCompletedV2.Data(attempt.getUserId(),
                 null, attempt.getPackageVersionId(), attempt.getId(), result.id(), result.resultVersion(),
                 attempt.getAttemptType().name(), result.status(), result.completedAt(), decimal(result.overallBand()),
-                List.copyOf(eventItems)));
+                List.copyOf(eventItems),
+                // Only a mock exam acts on it (Learning gives the fee back); other types keep the former payload.
+                result.partial() && attempt.getAttemptType() == AttemptType.MOCK ? Boolean.TRUE : null));
     }
 
     public String toJson(AssessmentCompletedV2 event) {

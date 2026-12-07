@@ -45,7 +45,7 @@ public class JdbcPlacementSpeakingGradeStore implements PlacementSpeakingGradeSt
                 JOIN attempt_items ai ON ai.attempt_section_id = ase.id
                 JOIN learner_submissions ls ON ls.attempt_item_id = ai.id
                 JOIN assessment_attempts aa ON aa.id = ase.attempt_id
-                WHERE aa.id = ? AND aa.user_id = ? AND aa.attempt_type = 'PLACEMENT'
+                WHERE aa.id = ? AND aa.user_id = ? AND aa.attempt_type IN ('PLACEMENT', 'MOCK')
                   AND upper(ase.section_snapshot->>'skill') = 'SPEAKING'
                   AND ls.user_id = aa.user_id AND ls.skill = 'SPEAKING' AND ls.status = 'SUBMITTED'
                   AND ls.audio_reference IS NOT NULL AND ls.text_payload IS NULL

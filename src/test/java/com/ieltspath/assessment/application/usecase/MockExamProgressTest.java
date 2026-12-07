@@ -35,6 +35,7 @@ class MockExamProgressTest {
 
     private final List<AttemptSection> stored = new ArrayList<>();
     private final MockExamGradingService grading = mock(MockExamGradingService.class);
+    private final MockExamAiGrading aiGrading = mock(MockExamAiGrading.class);
     private AttemptSectionRepository sections;
     private AssessmentAttemptRepository attempts;
     private MockExamProgress progress;
@@ -57,7 +58,7 @@ class MockExamProgressTest {
         attempts = mock(AssessmentAttemptRepository.class);
         when(attempts.save(any())).thenAnswer(call -> call.getArgument(0));
         when(attempts.findById(attemptId)).thenAnswer(call -> Optional.of(attempt));
-        progress = new MockExamProgress(attempts, sections, grading, new ObjectMapper(), 10);
+        progress = new MockExamProgress(attempts, sections, grading, aiGrading, new ObjectMapper(), 10);
         stored.add(section("LISTENING", LISTENING, 1));
         stored.add(section("LISTENING", null, 2));
         stored.add(section("READING", READING, 3));
@@ -73,6 +74,17 @@ class MockExamProgressTest {
         assertThat(startedAt(2)).isEqualTo(START);
         assertThat(startedAt(3)).isNull();
         assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void handingInTheWholeExamGradesTheObjectiveSkillsThenSendsTheRestToTheAi() {
+        progress.begin(attempt);
+
+        assertThat(progress.finishAll(attempt, START.plusSeconds(5))).isTrue();
+
+        var order = org.mockito.Mockito.inOrder(grading, aiGrading);
+        order.verify(grading).gradeListeningAndReading(attempt);
+        order.verify(aiGrading).onSubmit(attempt);
     }
 
     @Test

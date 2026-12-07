@@ -36,15 +36,17 @@ public class MockExamProgress {
     private final AssessmentAttemptRepository attempts;
     private final AttemptSectionRepository sections;
     private final MockExamGradingService grading;
+    private final MockExamAiGrading aiGrading;
     private final ObjectMapper json;
     private final long graceSeconds;
 
     public MockExamProgress(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
-                            MockExamGradingService grading, ObjectMapper json,
+                            MockExamGradingService grading, MockExamAiGrading aiGrading, ObjectMapper json,
                             @Value("${assessment.mock.grace-seconds:10}") long graceSeconds) {
         this.attempts = attempts;
         this.sections = sections;
         this.grading = grading;
+        this.aiGrading = aiGrading;
         this.json = json;
         this.graceSeconds = graceSeconds;
     }
@@ -135,6 +137,7 @@ public class MockExamProgress {
         attempt.submit(lastEnd);
         var saved = attempts.save(attempt);
         grading.gradeListeningAndReading(saved);
+        aiGrading.onSubmit(saved);
         return true;
     }
     /** Starts the parts of a window that has just opened. */

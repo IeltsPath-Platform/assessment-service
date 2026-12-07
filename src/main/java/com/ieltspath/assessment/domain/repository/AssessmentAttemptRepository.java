@@ -13,7 +13,10 @@ public interface AssessmentAttemptRepository {
     Optional<AssessmentAttempt> findByIdAndUserId(UUID id, UUID userId);
     List<AssessmentAttempt> findByUserId(UUID userId);
     long countPlacementAttemptsSince(UUID userId, Instant since);
-    /** Mock attempts started since then, not counting cancelled ones: a refunded attempt gives its slot back. */
+    /**
+     * Mock attempts started since then, not counting cancelled ones or ones whose result is partial: an attempt whose fee
+     * is given back also gives its slot back.
+     */
     long countMockAttemptsSince(UUID userId, Instant since);
     /** The learner's mock attempt that is still in progress, if any; a learner has at most one. */
     Optional<AssessmentAttempt> findRunningMockAttempt(UUID userId);

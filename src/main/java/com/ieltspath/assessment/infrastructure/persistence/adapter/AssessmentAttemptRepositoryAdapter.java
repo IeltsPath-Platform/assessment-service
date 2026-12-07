@@ -25,9 +25,7 @@ public class AssessmentAttemptRepositoryAdapter implements AssessmentAttemptRepo
     }
 
     public long countMockAttemptsSince(UUID userId, java.time.Instant since) {
-        return repository.countByUserIdAndAttemptTypeAndCreatedAtGreaterThanEqualAndStatusNot(userId,
-                com.ieltspath.assessment.domain.vo.AttemptType.MOCK, since,
-                com.ieltspath.assessment.domain.vo.AttemptStatus.CANCELLED);
+        return repository.countMockAttemptsStartedSince(userId, since);
     }
     public Optional<AssessmentAttempt> findRunningMockAttempt(UUID userId) {
         return repository.findFirstByUserIdAndAttemptTypeAndStatusOrderByCreatedAtDesc(userId,

@@ -38,6 +38,6 @@ class DropGradingPointCostsMigrationTest {
             assertTrue(!tables.contains(dropped), dropped + " must be gone");
         }
         assertTrue(tables.containsAll(KEPT), "tables that are still in use must remain");
-        assertEquals(31, tables.size()); // 30 tables plus flyway_schema_history
+        assertEquals(32, tables.size()); // 31 tables plus flyway_schema_history
     }
 }
