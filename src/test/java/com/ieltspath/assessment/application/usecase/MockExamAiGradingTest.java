@@ -7,14 +7,18 @@ import com.ieltspath.assessment.application.service.EssayGradingDelegation;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
+import com.ieltspath.assessment.domain.entity.AttemptResponse;
 import com.ieltspath.assessment.domain.entity.AttemptSection;
 import com.ieltspath.assessment.domain.entity.ItemResult;
+import com.ieltspath.assessment.domain.entity.LearnerSubmission;
 import com.ieltspath.assessment.domain.entity.SkillScore;
 import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
 import com.ieltspath.assessment.domain.repository.AssessmentResultRepository;
 import com.ieltspath.assessment.domain.repository.AttemptItemRepository;
+import com.ieltspath.assessment.domain.repository.AttemptResponseRepository;
 import com.ieltspath.assessment.domain.repository.AttemptSectionRepository;
 import com.ieltspath.assessment.domain.repository.ItemResultRepository;
+import com.ieltspath.assessment.domain.repository.LearnerSubmissionRepository;
 import com.ieltspath.assessment.domain.repository.SkillScoreRepository;
 import com.ieltspath.assessment.domain.vo.AttemptChannel;
 import com.ieltspath.assessment.domain.vo.AttemptMode;
@@ -66,6 +70,8 @@ class MockExamAiGradingTest {
     private GateEssayJobStore jobs;
     private PlacementSpeakingGradeStore speakingGrades;
     private EssayGradingDelegation delegation;
+    private AttemptResponseRepository responses;
+    private LearnerSubmissionRepository submissions;
     private MockExamAiGrading grading;
 
     @BeforeEach
@@ -91,8 +97,11 @@ class MockExamAiGradingTest {
         jobs = mock(GateEssayJobStore.class);
         speakingGrades = mock(PlacementSpeakingGradeStore.class);
         delegation = mock(EssayGradingDelegation.class);
+        responses = mock(AttemptResponseRepository.class);
+        submissions = mock(LearnerSubmissionRepository.class);
+        when(submissions.save(any())).thenAnswer(call -> call.getArgument(0));
         grading = new MockExamAiGrading(attempts, sections, attemptItems, results, itemResults, skillScores, completer,
-                jobs, speakingGrades, delegation, new ObjectMapper(), 600);
+                jobs, speakingGrades, delegation, responses, submissions, new ObjectMapper(), 600);
     }
 
     @Test
@@ -205,6 +214,40 @@ class MockExamAiGradingTest {
     }
 
     @Test
+    void anEssayLeftUnsentButSavedAsADraftIsGradedAsWritten() {
+        var handedIn = UUID.randomUUID();
+        when(jobs.submittedEssays(anyCollection())).thenReturn(Map.of(task2.id(), handedIn));
+        when(responses.findByAttemptItemIds(List.of(task1.id()))).thenReturn(List.of(response(task1,
+                "{\"answer\":\"{\\\"parts\\\":[\\\"The chart shows...\\\",\\\"\\\",\\\"  Overall, sales rose.  \\\",\\\"\\\"]}\"}")));
+        when(speakingGrades.recordings(attemptId, attempt.getUserId())).thenReturn(List.of());
+
+        grading.onSubmit(attempt);
+
+        ArgumentCaptor<LearnerSubmission> saved = ArgumentCaptor.forClass(LearnerSubmission.class);
+        verify(submissions).save(saved.capture());
+        assertThat(saved.getValue().textPayload()).isEqualTo("The chart shows...\n\nOverall, sales rose.");
+        assertThat(saved.getValue().attemptItemId()).isEqualTo(task1.id());
+        ArgumentCaptor<Map<UUID, UUID>> queued = ArgumentCaptor.forClass(Map.class);
+        verify(jobs).enqueueAi(queued.capture(), any());
+        assertThat(queued.getValue()).containsEntry(task2.id(), handedIn).containsKey(task1.id());
+    }
+
+    @Test
+    void anEmptyDraftIsNotSentForGrading() {
+        when(jobs.submittedEssays(anyCollection())).thenReturn(Map.of());
+        when(responses.findByAttemptItemIds(anyCollection())).thenReturn(List.of(
+                response(task1, "{\"answer\":\"{\\\"parts\\\":[\\\" \\\",\\\"\\\",\\\"\\\",\\\"\\\"]}\"}")));
+        when(speakingGrades.recordings(attemptId, attempt.getUserId())).thenReturn(List.of());
+        when(jobs.aiJobs(attemptId)).thenReturn(List.of());
+        when(speakingGrades.find(attemptId)).thenReturn(Optional.empty());
+
+        grading.onSubmit(attempt);
+
+        verify(submissions, never()).save(any());
+        verify(delegation, never()).delegate(any());
+    }
+
+    @Test
     void anExamWithNothingToGradeIsCompletedAtOnce() {
         when(jobs.submittedEssays(anyCollection())).thenReturn(Map.of());
         when(speakingGrades.recordings(attemptId, attempt.getUserId())).thenReturn(List.of());
@@ -215,6 +258,10 @@ class MockExamAiGradingTest {
 
         verify(delegation, never()).delegate(any());
         verify(completer).complete(any(), any(), any(), any());
+    }
+
+    private static AttemptResponse response(AttemptItem item, String payload) {
+        return new AttemptResponse(UUID.randomUUID(), item.id(), payload, 1, 1, Instant.now(), null);
     }
 
     private Map<Skill, SkillScore> scoresSaved() {

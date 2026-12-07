@@ -8,14 +8,18 @@ import com.ieltspath.assessment.application.service.EssayGradingDelegation;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
+import com.ieltspath.assessment.domain.entity.AttemptResponse;
 import com.ieltspath.assessment.domain.entity.AttemptSection;
 import com.ieltspath.assessment.domain.entity.ItemResult;
+import com.ieltspath.assessment.domain.entity.LearnerSubmission;
 import com.ieltspath.assessment.domain.entity.SkillScore;
 import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
 import com.ieltspath.assessment.domain.repository.AssessmentResultRepository;
 import com.ieltspath.assessment.domain.repository.AttemptItemRepository;
+import com.ieltspath.assessment.domain.repository.AttemptResponseRepository;
 import com.ieltspath.assessment.domain.repository.AttemptSectionRepository;
 import com.ieltspath.assessment.domain.repository.ItemResultRepository;
+import com.ieltspath.assessment.domain.repository.LearnerSubmissionRepository;
 import com.ieltspath.assessment.domain.repository.SkillScoreRepository;
 import com.ieltspath.assessment.domain.service.PlacementBandCalculator;
 import com.ieltspath.assessment.domain.vo.AttemptStatus;
@@ -23,6 +27,7 @@ import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.GradingJobStatus;
 import com.ieltspath.assessment.domain.vo.GradingSource;
 import com.ieltspath.assessment.domain.vo.Skill;
+import com.ieltspath.assessment.domain.vo.SubmissionStatus;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -42,7 +47,7 @@ import java.util.stream.Collectors;
 
 /**
  * The Writing and Speaking of a submitted mock exam. {@link #onSubmit} sends the essays and the recordings the learner
- * handed in to Learning for AI grading; {@link #completeIfGraded} runs after each answer and, once nothing is waiting,
+ * handed in (or, for an essay that was not handed in, its last saved draft) to Learning for AI grading; {@link #completeIfGraded} runs after each answer and, once nothing is waiting,
  * adds the two skills to the draft result {@link MockExamGradingService} began, sets the overall band and completes it.
  *
  * <p>A part left empty is band 0 without an AI call. A part that was handed in but could not be graded leaves its skill
@@ -64,6 +69,8 @@ public class MockExamAiGrading {
     private final GateEssayJobStore jobs;
     private final PlacementSpeakingGradeStore speakingGrades;
     private final EssayGradingDelegation essayDelegation;
+    private final AttemptResponseRepository responses;
+    private final LearnerSubmissionRepository submissions;
     private final ObjectMapper json;
     private final long speakingTimeoutSeconds;
 
@@ -72,8 +79,11 @@ public class MockExamAiGrading {
                              ItemResultRepository itemResults, SkillScoreRepository skillScores,
                              AssessmentResultCompleter completer, GateEssayJobStore jobs,
                              PlacementSpeakingGradeStore speakingGrades, EssayGradingDelegation essayDelegation,
+                             AttemptResponseRepository responses, LearnerSubmissionRepository submissions,
                              ObjectMapper json,
                              @Value("${assessment.mock.speaking-timeout-seconds:600}") long speakingTimeoutSeconds) {
+        this.responses = responses;
+        this.submissions = submissions;
         this.attempts = attempts;
         this.sections = sections;
         this.attemptItems = attemptItems;
@@ -99,7 +109,7 @@ public class MockExamAiGrading {
                 .filter(item -> AnswerSnapshot.parse(json, item.answerSnapshot())
                         .filter(AnswerSnapshot::gradableEssay).isPresent())
                 .map(AttemptItem::id).toList();
-        Map<UUID, UUID> submitted = jobs.submittedEssays(essayItems);
+        Map<UUID, UUID> submitted = withSavedDrafts(attempt, essayItems, jobs.submittedEssays(essayItems));
         var recordings = speakingGrades.recordings(attempt.getId(), attempt.getUserId());
         if (!recordings.isEmpty()) {
             Instant now = Instant.now();
@@ -115,6 +125,28 @@ public class MockExamAiGrading {
             essayDelegation.delegate(attempt);
         }
         if (submitted.isEmpty() && recordings.isEmpty()) completeIfGraded(attempt.getId());
+    }
+
+    /**
+     * An essay the learner was still typing when the time ran out is graded as written: when the browser could not hand it
+     * in (the connection dropped, the tab was closed), the last saved draft takes its place, as the paper of a real test is
+     * collected whatever stage it is at. An item with a hand-in, or with an empty draft, is left as it is.
+     */
+    private Map<UUID, UUID> withSavedDrafts(AssessmentAttempt attempt, List<UUID> essayItems, Map<UUID, UUID> handedIn) {
+        List<UUID> missing = essayItems.stream().filter(id -> !handedIn.containsKey(id)).toList();
+        if (missing.isEmpty()) return handedIn;
+        Map<UUID, UUID> all = new HashMap<>(handedIn);
+        Instant now = Instant.now();
+        for (AttemptResponse response : responses.findByAttemptItemIds(missing)) {
+            String essay = DraftEssay.text(json, response.payload());
+            if (essay.isBlank()) continue;
+            String key = "mock-writing-draft-" + response.attemptItemId();
+            LearnerSubmission saved = submissions.findByUserIdAndSubmissionKey(attempt.getUserId(), key)
+                    .orElseGet(() -> submissions.save(new LearnerSubmission(UUID.randomUUID(), attempt.getUserId(),
+                            response.attemptItemId(), "{}", Skill.WRITING, essay, null, SubmissionStatus.SUBMITTED, key, now)));
+            all.put(response.attemptItemId(), saved.id());
+        }
+        return all;
     }
 
     /** @return true when this call completed the result. */
