@@ -24,6 +24,14 @@ public interface AssessmentAttemptJpaRepository extends JpaRepository<Assessment
     long countMockAttemptsStartedSince(@org.springframework.data.repository.query.Param("userId") UUID userId,
                                        @org.springframework.data.repository.query.Param("since") Instant since);
 
+    /** When the oldest counted mock attempt since then started: its slot is the first to come back. */
+    @org.springframework.data.jpa.repository.Query("select min(a.createdAt) from AssessmentAttemptJpaEntity a "
+            + "where a.userId = :userId and a.attemptType = com.ieltspath.assessment.domain.vo.AttemptType.MOCK "
+            + "and a.createdAt >= :since and a.status <> com.ieltspath.assessment.domain.vo.AttemptStatus.CANCELLED "
+            + "and not exists (select 1 from AssessmentResultJpaEntity r where r.attemptId = a.id and r.partial = true)")
+    Instant earliestMockAttemptStartedSince(@org.springframework.data.repository.query.Param("userId") UUID userId,
+                                            @org.springframework.data.repository.query.Param("since") Instant since);
+
     @org.springframework.data.jpa.repository.Query("select a.id from AssessmentAttemptJpaEntity a where a.attemptType = "
             + "com.ieltspath.assessment.domain.vo.AttemptType.MOCK and a.status = "
             + "com.ieltspath.assessment.domain.vo.AttemptStatus.IN_PROGRESS order by a.createdAt")

@@ -100,6 +100,20 @@ public class MockAttemptCreator {
         return new Eligibility(null);
     }
 
+    /** What the learner has used of the 24-hour limit; {@code nextAt} is when a slot comes back, null while one is free. */
+    public record Allowance(int limit, int used, Instant nextAt) {
+        public int left() { return Math.max(0, limit - used); }
+    }
+
+    public Allowance allowance(UUID userId, boolean premium) {
+        Instant since = Instant.now().minusSeconds(86_400);
+        int limit = limitFor(premium);
+        int used = (int) attempts.countMockAttemptsSince(userId, since);
+        Instant nextAt = used >= limit ? attempts.earliestMockAttemptSince(userId, since)
+                .map(first -> first.plusSeconds(86_400)).orElse(null) : null;
+        return new Allowance(limit, used, nextAt);
+    }
+
     /** The learner's running exam. One nobody finished is closed first, so it does not block the next one. */
     private java.util.Optional<com.ieltspath.assessment.domain.aggregate.AssessmentAttempt> openExam(UUID userId) {
         var running = attempts.findRunningMockAttempt(userId);

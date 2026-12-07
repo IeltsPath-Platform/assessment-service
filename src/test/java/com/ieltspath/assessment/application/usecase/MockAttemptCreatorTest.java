@@ -154,4 +154,30 @@ class MockAttemptCreatorTest {
         assertThat(mockCreator.check(userId, true).openAttemptId()).isNull();
         verify(creator, never()).create(any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    void theAllowanceCountsWhatIsLeftAndNamesNoReturnTimeWhileASlotIsFree() {
+        when(attempts.countMockAttemptsSince(eq(userId), any(Instant.class))).thenReturn(2L);
+
+        var premium = mockCreator.allowance(userId, true);
+
+        assertThat(premium.limit()).isEqualTo(3);
+        assertThat(premium.used()).isEqualTo(2);
+        assertThat(premium.left()).isEqualTo(1);
+        assertThat(premium.nextAt()).isNull();
+        verify(attempts, never()).earliestMockAttemptSince(any(), any());
+    }
+
+    @Test
+    void whenTheLimitIsUsedTheSlotComesBackADayAfterTheOldestAttempt() {
+        Instant oldest = Instant.now().minusSeconds(3_600);
+        when(attempts.countMockAttemptsSince(eq(userId), any(Instant.class))).thenReturn(1L);
+        when(attempts.earliestMockAttemptSince(eq(userId), any(Instant.class))).thenReturn(Optional.of(oldest));
+
+        var free = mockCreator.allowance(userId, false);
+
+        assertThat(free.limit()).isEqualTo(1);
+        assertThat(free.left()).isZero();
+        assertThat(free.nextAt()).isEqualTo(oldest.plusSeconds(86_400));
+    }
 }
