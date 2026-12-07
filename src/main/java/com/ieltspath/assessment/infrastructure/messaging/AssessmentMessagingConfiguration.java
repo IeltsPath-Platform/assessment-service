@@ -4,6 +4,7 @@ import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.GradingCompletedTopology;
 import com.ieltspath.events.assessment.HumanReviewCompletedTopology;
 import com.ieltspath.events.assessment.GradingDueSoonTopology;
+import com.ieltspath.events.assessment.GradingExpiryLearningTopology;
 import com.ieltspath.events.assessment.GradingExpiryRefundTopology;
 import com.ieltspath.events.assessment.GradingExpiryTopology;
 import com.ieltspath.events.assessment.GradingOverdueTopology;
@@ -52,6 +53,12 @@ public class AssessmentMessagingConfiguration {
     @Bean
     Declarables gradingExpiryRefundTopology() {
         return GradingExpiryRefundTopology.declarables(AssessmentMessaging.EXCHANGE);
+    }
+
+    /** Same reason, for Learning's queue: a closure published before Learning ever started must still wait for it. */
+    @Bean
+    Declarables gradingExpiryLearningTopology() {
+        return GradingExpiryLearningTopology.declarables(AssessmentMessaging.EXCHANGE);
     }
 
     /** Same reason, and the same fixed exchange, for the examiner's "will be late soon" reminders. */
