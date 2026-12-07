@@ -59,7 +59,7 @@ class MockAttemptCreatorTest {
 
         var started = mockCreator.create(userId, requestId, version, List.of(), false);
 
-        assertThat(started.created()).isFalse();
+        assertThat(started.outcome()).isEqualTo(MockAttemptCreator.Outcome.REPLAYED);
         assertThat(started.attempt().id()).isEqualTo(opened.getId());
         verify(creator, never()).create(any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -79,7 +79,7 @@ class MockAttemptCreatorTest {
 
         var started = mockCreator.create(userId, requestId, version, List.of(), true);
 
-        assertThat(started.created()).isFalse();
+        assertThat(started.outcome()).isEqualTo(MockAttemptCreator.Outcome.ALREADY_OPEN);
         assertThat(started.attempt().id()).isEqualTo(open.getId());
         verify(starts, never()).record(any(), any(), any());
     }
@@ -97,7 +97,7 @@ class MockAttemptCreatorTest {
 
         var started = mockCreator.create(userId, requestId, version, List.of(), true);
 
-        assertThat(started.created()).isTrue();
+        assertThat(started.outcome()).isEqualTo(MockAttemptCreator.Outcome.CREATED);
         assertThat(started.attempt().id()).isEqualTo(fresh.getId());
     }
 
@@ -111,7 +111,8 @@ class MockAttemptCreatorTest {
 
         var fresh = attempt(AttemptStatus.IN_PROGRESS);
         opens(fresh);
-        assertThat(mockCreator.create(userId, requestId, version, List.of(), true).created()).isTrue();
+        assertThat(mockCreator.create(userId, requestId, version, List.of(), true).outcome())
+                .isEqualTo(MockAttemptCreator.Outcome.CREATED);
     }
 
     @Test
@@ -121,7 +122,7 @@ class MockAttemptCreatorTest {
 
         var started = mockCreator.create(userId, requestId, version, List.of(), false);
 
-        assertThat(started.created()).isTrue();
+        assertThat(started.outcome()).isEqualTo(MockAttemptCreator.Outcome.CREATED);
         verify(progress).begin(fresh);
         verify(starts).record(requestId, userId, fresh.getId());
     }
@@ -137,5 +138,20 @@ class MockAttemptCreatorTest {
         return new AssessmentAttempt(UUID.randomUUID(), userId, UUID.randomUUID(), AttemptType.MOCK, AttemptMode.TIMED,
                 AttemptChannel.WEB, status, now, null, null, 0, now, now, null, UUID.randomUUID(), AttemptScope.FULL,
                 null, null);
+    }
+
+    @Test
+    void checkingNamesTheOpenExamOrRefusesAReachedLimitAndStartsNothing() {
+        var open = attempt(AttemptStatus.IN_PROGRESS);
+        when(attempts.findRunningMockAttempt(userId)).thenReturn(Optional.of(open));
+        assertThat(mockCreator.check(userId, false).openAttemptId()).isEqualTo(open.getId());
+
+        when(attempts.findRunningMockAttempt(userId)).thenReturn(Optional.empty());
+        assertThat(mockCreator.check(userId, false).openAttemptId()).isNull();
+
+        when(attempts.countMockAttemptsSince(eq(userId), any(Instant.class))).thenReturn(1L);
+        assertThatThrownBy(() -> mockCreator.check(userId, false)).isInstanceOf(MockLimitReachedException.class);
+        assertThat(mockCreator.check(userId, true).openAttemptId()).isNull();
+        verify(creator, never()).create(any(), any(), any(), any(), any(), any(), any(), any());
     }
 }

@@ -43,7 +43,7 @@ class StartMockAttemptUseCaseTest {
     @Test
     void startsAFullExamForAFreeLearnerAndPassesThePremiumFlag() {
         offer("MOCK_TEST", null, fullExam());
-        var started = new MockAttemptCreator.Started(mock(AssessmentAttemptResult.class), true);
+        var started = new MockAttemptCreator.Started(mock(AssessmentAttemptResult.class), MockAttemptCreator.Outcome.CREATED);
         when(creator.create(any(), any(), any(), any(), anyBoolean())).thenReturn(started);
 
         assertThat(useCase.execute(userId, requestId, versionId)).isSameAs(started);

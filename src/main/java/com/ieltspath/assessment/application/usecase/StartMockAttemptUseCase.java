@@ -31,6 +31,20 @@ public class StartMockAttemptUseCase {
     }
 
     public MockAttemptCreator.Started execute(UUID userId, UUID requestId, UUID packageVersionId) {
+        var offer = validated(packageVersionId);
+        return creator.create(userId, requestId, offer.version(), offer.sections(), offer.premium());
+    }
+
+    /** Refuses what a start would refuse, without starting: the exam not fit to take, a Premium test, a reached limit. */
+    public MockAttemptCreator.Eligibility check(UUID userId, UUID packageVersionId) {
+        var offer = validated(packageVersionId);
+        return creator.check(userId, offer.premium());
+    }
+
+    private record Offer(ContentPackageProvider.PackageVersion version, List<ContentPackageProvider.Section> sections,
+                         boolean premium) {}
+
+    private Offer validated(UUID packageVersionId) {
         var version = content.findPackageVersion(packageVersionId)
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy phiên bản đề thi thử."));
         if (!"MOCK_TEST".equals(version.packageType())) {
@@ -41,7 +55,7 @@ public class StartMockAttemptUseCase {
         List<ContentPackageProvider.Section> sections = version.sections().stream()
                 .sorted(Comparator.comparingInt(ContentPackageProvider.Section::sortOrder)).toList();
         requireFullExam(sections);
-        return creator.create(userId, requestId, version, sections, premium);
+        return new Offer(version, sections, premium);
     }
 
     /** The four skills in exam order, each with a clock on its first section; Content checks the same when publishing. */

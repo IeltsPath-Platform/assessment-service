@@ -28,8 +28,13 @@ import java.util.UUID;
  */
 @Service
 public class MockAttemptCreator {
-    /** {@code created} is false when an attempt that already existed was returned. */
-    public record Started(AssessmentAttemptResult attempt, boolean created) {}
+    /** How a start ended: a new exam, the exam this same request opened before, or the exam the learner already had open. */
+    public enum Outcome { CREATED, REPLAYED, ALREADY_OPEN }
+
+    public record Started(AssessmentAttemptResult attempt, Outcome outcome) {}
+
+    /** What a learner may do now: the exam already open, if any. A reached limit is thrown instead. */
+    public record Eligibility(UUID openAttemptId) {}
 
     private final AssessmentAttemptRepository attempts;
     private final MockAttemptStarts starts;
@@ -64,17 +69,10 @@ public class MockAttemptCreator {
             throw new AssessmentNotFoundException("Không tìm thấy yêu cầu bắt đầu thi thử.");
         }
         var replayed = starts.findAttemptId(requestId, userId).flatMap(attempts::findById);
-        if (replayed.isPresent()) return new Started(AssessmentAttemptResult.from(replayed.get()), false);
+        if (replayed.isPresent()) return new Started(AssessmentAttemptResult.from(replayed.get()), Outcome.REPLAYED);
 
-        var running = attempts.findRunningMockAttempt(userId);
-        if (running.isPresent()) {
-            var attempt = running.get();
-            // An exam nobody finished is closed first, so it does not block the next one.
-            progress.advance(attempt, Instant.now());
-            if (attempt.getStatus() == AttemptStatus.IN_PROGRESS) {
-                return new Started(AssessmentAttemptResult.from(attempt), false);
-            }
-        }
+        var open = openExam(userId);
+        if (open.isPresent()) return new Started(AssessmentAttemptResult.from(open.get()), Outcome.ALREADY_OPEN);
 
         int limit = limitFor(premium);
         if (attempts.countMockAttemptsSince(userId, Instant.now().minusSeconds(86_400)) >= limit) {
@@ -86,6 +84,27 @@ public class MockAttemptCreator {
         var attempt = attempts.findById(created.id()).orElseThrow();
         progress.begin(attempt);
         starts.record(requestId, userId, created.id());
-        return new Started(AssessmentAttemptResult.from(attempts.findById(created.id()).orElseThrow()), true);
+        return new Started(AssessmentAttemptResult.from(attempts.findById(created.id()).orElseThrow()), Outcome.CREATED);
+    }
+
+    /** Whether a start would be accepted right now, without starting anything; used before the learner pays. */
+    @Transactional
+    public Eligibility check(UUID userId, boolean premium) {
+        lock.lockMockStartsOf(userId);
+        var open = openExam(userId);
+        if (open.isPresent()) return new Eligibility(open.get().getId());
+        int limit = limitFor(premium);
+        if (attempts.countMockAttemptsSince(userId, Instant.now().minusSeconds(86_400)) >= limit) {
+            throw new MockLimitReachedException(limit);
+        }
+        return new Eligibility(null);
+    }
+
+    /** The learner's running exam. One nobody finished is closed first, so it does not block the next one. */
+    private java.util.Optional<com.ieltspath.assessment.domain.aggregate.AssessmentAttempt> openExam(UUID userId) {
+        var running = attempts.findRunningMockAttempt(userId);
+        if (running.isEmpty()) return running;
+        progress.advance(running.get(), Instant.now());
+        return running.filter(attempt -> attempt.getStatus() == AttemptStatus.IN_PROGRESS);
     }
 }

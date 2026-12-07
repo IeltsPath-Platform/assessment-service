@@ -1,4 +1,9 @@
 package com.ieltspath.assessment.api.dto.response;
 
-/** {@code created} is false when the learner's exam that was already open, or this same request's, was returned. */
-public record StartMockAttemptResponse(boolean created, AssessmentAttemptResponse attempt) {}
+import com.ieltspath.assessment.application.usecase.MockAttemptCreator;
+
+/**
+ * {@code outcome}: {@code CREATED} for a new exam, {@code REPLAYED} when this same request had opened it before,
+ * {@code ALREADY_OPEN} when the learner already had another exam running and that one is returned.
+ */
+public record StartMockAttemptResponse(MockAttemptCreator.Outcome outcome, AssessmentAttemptResponse attempt) {}
