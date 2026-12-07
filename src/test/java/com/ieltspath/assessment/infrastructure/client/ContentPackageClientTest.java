@@ -153,7 +153,7 @@ class ContentPackageClientTest {
         assertThrows(ContentUnavailableException.class, () -> client().findPackageVersion(VERSION));
 
         status.set(200);
-        body.set("{\"packageVersionId\":\"" + UUID.randomUUID() + "\",\"packageType\":\"QUIZ\",\"sections\":[]}");
+        body.set("{\"packageVersionId\":\"" + UUID.randomUUID() + "\",\"packageType\":\"MOCK_TEST\",\"sections\":[]}");
         assertThrows(ContentUnavailableException.class, () -> client().findPackageVersion(VERSION),
                 "a response for another version is rejected");
     }

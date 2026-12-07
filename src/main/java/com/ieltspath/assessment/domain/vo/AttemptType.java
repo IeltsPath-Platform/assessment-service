@@ -3,7 +3,7 @@ package com.ieltspath.assessment.domain.vo;
 import com.ieltspath.assessment.domain.exception.PackageNotAttemptableException;
 
 public enum AttemptType {
-    PLACEMENT, OFFICIAL_PRACTICE, MOCK, TOPIC_GATE, QUIZ, COURSE_GATE;
+    PLACEMENT, OFFICIAL_PRACTICE, MOCK, TOPIC_GATE, COURSE_GATE;
 
     /**
      * The attempt type is decided by the Content package, never by the client, so a final-test code cannot be
@@ -19,7 +19,6 @@ public enum AttemptType {
             case "MOCK_TEST" -> MOCK;
             case "PRACTICE_TEST" -> OFFICIAL_PRACTICE;
             case "PLACEMENT_TEST" -> PLACEMENT;
-            case "QUIZ" -> QUIZ;
             default -> throw new PackageNotAttemptableException("Loại gói đề này không thể dùng để làm bài đánh giá.");
         };
     }

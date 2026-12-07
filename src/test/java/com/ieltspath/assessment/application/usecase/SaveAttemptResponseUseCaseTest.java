@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 class SaveAttemptResponseUseCaseTest {
     @Test
     void savesNextRevision() {
-        Fixture fixture = new Fixture(AttemptType.QUIZ, false);
+        Fixture fixture = new Fixture(AttemptType.MOCK, false);
         when(fixture.responses.findByAttemptItemId(fixture.itemId)).thenReturn(Optional.of(
                 new AttemptResponse(UUID.randomUUID(), fixture.itemId, "{}", 1, 2, Instant.now(), null)));
         when(fixture.responses.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -44,7 +44,7 @@ class SaveAttemptResponseUseCaseTest {
 
     @Test
     void recordsReportedElapsedTimeClampedToTwoHours() {
-        Fixture fixture = new Fixture(AttemptType.QUIZ, false);
+        Fixture fixture = new Fixture(AttemptType.MOCK, false);
         when(fixture.responses.findByAttemptItemId(fixture.itemId)).thenReturn(Optional.empty());
         when(fixture.responses.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 

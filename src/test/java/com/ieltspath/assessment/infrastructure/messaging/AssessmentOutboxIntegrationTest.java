@@ -224,7 +224,7 @@ class AssessmentOutboxIntegrationTest {
         jdbc.update("""
                 INSERT INTO assessment_attempts (id, user_id, package_version_id, attempt_type, mode, channel, status,
                                                  started_at, submitted_at, learning_goal_id)
-                VALUES (?, ?, ?, 'QUIZ', 'STANDARD', 'WEB', 'SUBMITTED', now(), now(), ?)
+                VALUES (?, ?, ?, 'MOCK', 'STANDARD', 'WEB', 'SUBMITTED', now(), now(), ?)
                 """, attemptId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         jdbc.update("""
                 INSERT INTO attempt_sections (id, attempt_id, content_section_id, sort_order, section_snapshot)

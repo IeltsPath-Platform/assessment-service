@@ -14,7 +14,7 @@ class AssessmentAttemptTest {
         assertEquals(AttemptStatus.SUBMITTED,attempt.getStatus()); assertNotNull(attempt.getSubmittedAt());
     }
     @Test void lateSubmitExpiresTheAttemptAndEverySubmitAfterThatFailsTheSameWay(){
-        var attempt=AssessmentAttempt.start(UUID.randomUUID(),UUID.randomUUID(),AttemptType.QUIZ,AttemptMode.STANDARD,AttemptChannel.API,Instant.now().minusSeconds(1));
+        var attempt=AssessmentAttempt.start(UUID.randomUUID(),UUID.randomUUID(),AttemptType.MOCK,AttemptMode.STANDARD,AttemptChannel.API,Instant.now().minusSeconds(1));
         assertThrows(AttemptExpiredException.class,()->attempt.submit(Instant.now())); assertEquals(AttemptStatus.EXPIRED,attempt.getStatus());
         assertThrows(AttemptExpiredException.class,()->attempt.submit(Instant.now())); assertNull(attempt.getSubmittedAt());
     }
@@ -35,7 +35,7 @@ class AssessmentAttemptTest {
         assertEquals(AttemptType.TOPIC_GATE,AttemptType.forContentPackageType("TOPIC_TEST"));
         assertEquals(AttemptType.MOCK,AttemptType.forContentPackageType("MOCK_TEST"));
         assertEquals(AttemptType.PLACEMENT,AttemptType.forContentPackageType("PLACEMENT_TEST"));
-        assertEquals(AttemptType.QUIZ,AttemptType.forContentPackageType("QUIZ"));
+        assertThrows(com.ieltspath.assessment.domain.exception.PackageNotAttemptableException.class,() -> AttemptType.forContentPackageType("QUIZ"));
         assertEquals(AttemptType.COURSE_GATE, AttemptType.forContentPackageType("COURSE_TEST"));
     }
 }

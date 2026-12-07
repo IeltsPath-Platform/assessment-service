@@ -36,7 +36,7 @@ class AssessmentCompletedEventFactoryTest {
     @Test
     void itemsCarryTheReportedDurationAndTheErrorTypeOfAWrongAnswer() throws Exception {
         UUID userId = UUID.randomUUID();
-        AssessmentAttempt attempt = AssessmentAttempt.start(userId, UUID.randomUUID(), AttemptType.QUIZ,
+        AssessmentAttempt attempt = AssessmentAttempt.start(userId, UUID.randomUUID(), AttemptType.MOCK,
                 AttemptMode.STANDARD, AttemptChannel.WEB, null);
         UUID timedItem = UUID.randomUUID();
         UUID untimedItem = UUID.randomUUID();
@@ -75,7 +75,7 @@ class AssessmentCompletedEventFactoryTest {
     @Test
     void anUntimedItemSerializesItsDurationAsNull() throws Exception {
         UUID userId = UUID.randomUUID();
-        AssessmentAttempt attempt = new AssessmentAttempt(UUID.randomUUID(), userId, UUID.randomUUID(), AttemptType.QUIZ,
+        AssessmentAttempt attempt = new AssessmentAttempt(UUID.randomUUID(), userId, UUID.randomUUID(), AttemptType.MOCK,
                 AttemptMode.STANDARD, AttemptChannel.WEB, AttemptStatus.SUBMITTED, Instant.now(), Instant.now(), null, 1,
                 Instant.now(), Instant.now());
         UUID item = UUID.randomUUID();

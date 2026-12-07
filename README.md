@@ -34,7 +34,7 @@ in one transaction:
 
 - the attempt type derived from the package type (`TOPIC_TEST`→`TOPIC_GATE`, `COURSE_TEST`→`COURSE_GATE`,
   `MOCK_TEST`→`MOCK`,
-  `PLACEMENT_TEST`→`PLACEMENT`, `QUIZ`→`QUIZ`; `PRACTICE_SET` and `LESSON` → `422 PACKAGE_NOT_ATTEMPTABLE`);
+  `PLACEMENT_TEST`→`PLACEMENT`; `PRACTICE_SET` and `LESSON` → `422 PACKAGE_NOT_ATTEMPTABLE`);
 - Reading `section_snapshot` `{title, skill, instructions, passage?}`; an audio section instead stores
   `{title, skill, instructions, audio:{url,durationSeconds}, solution:{transcript}}`, using Content's resolved `mediaUrl`;
 - `question_snapshot` `{stem, options}` (no answer);
@@ -47,7 +47,7 @@ None of it is re-read from Content later. No learning goal is looked up; `learni
 
 Only a `PRACTICE_TEST` attempt started with `mode = TIMED` has a deadline: `expiresAt` is the start time plus the sum of
 the `time_limit_seconds` of the selected sections, and every one of those sections must have a limit (otherwise the
-start fails with `PackageNotAttemptableException`). `PLACEMENT`, `MOCK`, `TOPIC_GATE`, `COURSE_GATE` and `QUIZ` attempts
+start fails with `PackageNotAttemptableException`). `PLACEMENT`, `MOCK`, `TOPIC_GATE` and `COURSE_GATE` attempts
 start with `expiresAt = null` whatever the mode, so they never expire and always accept answers and a submit.
 
 The server enforces the deadline, on saving a response and on submit. A practice test gets a 30 second grace after

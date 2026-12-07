@@ -339,7 +339,7 @@ class AutoGradingIntegrationTest {
 
     @Test
     void lateSubmitPersistsTheExpiry() {
-        UUID attemptId = startAttempt(UUID.randomUUID(), "QUIZ", List.of(Q1));
+        UUID attemptId = startAttempt(UUID.randomUUID(), "MOCK_TEST", List.of(Q1));
         jdbc.update("UPDATE assessment_attempts SET expires_at = now() - interval '1 minute' WHERE id = ?", attemptId);
 
         assertThrows(AttemptExpiredException.class,
