@@ -22,6 +22,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -84,7 +85,7 @@ class StartAttemptSectionUseCaseTest {
     }
 
     private StartAttemptSectionUseCase useCase() {
-        return new StartAttemptSectionUseCase(attempts, sections);
+        return new StartAttemptSectionUseCase(attempts, sections, mock(MockExamProgress.class));
     }
 
     private AssessmentAttempt attempt() {

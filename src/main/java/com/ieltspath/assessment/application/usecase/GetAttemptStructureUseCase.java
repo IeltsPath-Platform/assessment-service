@@ -22,27 +22,35 @@ public class GetAttemptStructureUseCase {
     private final AttemptSectionRepository sections;
     private final AttemptItemRepository items;
     private final ObjectMapper json;
+    private final MockExamProgress mockProgress;
 
     public GetAttemptStructureUseCase(AssessmentAttemptRepository attempts,
                                       AttemptSectionRepository sections,
                                       AttemptItemRepository items,
-                                      ObjectMapper json) {
+                                      ObjectMapper json, MockExamProgress mockProgress) {
         this.attempts = attempts;
         this.sections = sections;
         this.items = items;
         this.json = json;
+        this.mockProgress = mockProgress;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AttemptStructureResult execute(UUID userId, UUID attemptId) {
-        attempts.findByIdAndUserId(attemptId, userId)
+        var attempt = attempts.findByIdAndUserId(attemptId, userId)
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài thi. Vui lòng kiểm tra lại."));
+
+        // A mock exam may have run out of time since the last request: lock what is due before showing the state.
+        mockProgress.advance(attempt, java.time.Instant.now());
+        var attemptSections = sections.findByAttemptId(attemptId);
+        Map<UUID, java.time.Instant> deadlines = attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.MOCK
+                ? mockProgress.deadlines(attemptSections) : Map.of();
 
         Map<UUID, List<AttemptItem>> grouped = new HashMap<>();
         items.findByAttemptId(attemptId).forEach(item ->
                 grouped.computeIfAbsent(item.attemptSectionId(), ignored -> new ArrayList<>()).add(item));
 
-        var values = sections.findByAttemptId(attemptId).stream()
+        var values = attemptSections.stream()
                 .map(section -> new AttemptStructureResult.Section(
                         section.id(),
                         section.contentSectionId(),
@@ -59,9 +67,10 @@ public class GetAttemptStructureUseCase {
                                         answerSeconds(item.answerSnapshot())))
                                 .toList(),
                         section.startedAt(),
-                        section.completedAt()))
+                        section.completedAt(),
+                        deadlines.get(section.id())))
                 .toList();
-        return new AttemptStructureResult(values);
+        return new AttemptStructureResult(values, java.time.Instant.now());
     }
 
     /** The one thing a learner may know from the answer snapshot before submitting: the length of a spoken answer. */

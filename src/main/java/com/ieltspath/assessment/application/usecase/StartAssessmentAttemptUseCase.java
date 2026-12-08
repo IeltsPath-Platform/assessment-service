@@ -37,6 +37,9 @@ public class StartAssessmentAttemptUseCase {
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy phiên bản gói đề thi."));
         AttemptType type = AttemptType.forContentPackageType(packageVersion.packageType());
         boolean practiceTest = type == AttemptType.OFFICIAL_PRACTICE;
+        if (type == AttemptType.MOCK) {
+            throw new PackageNotAttemptableException("Đề thi thử phải được bắt đầu từ mục Thi thử.");
+        }
         if (practiceTest && packageVersion.requiredFeatureKey() != null && !entitlement.premium()) {
             throw new PremiumRequiredException();
         }

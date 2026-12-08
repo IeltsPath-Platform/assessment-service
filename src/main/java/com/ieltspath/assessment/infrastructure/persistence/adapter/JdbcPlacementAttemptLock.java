@@ -20,4 +20,10 @@ public class JdbcPlacementAttemptLock implements PlacementAttemptLock {
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {},
                 "assessment-placement:" + userId);
     }
+
+    @Override
+    public void lockMockStartsOf(UUID userId) {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {},
+                "assessment-mock:" + userId);
+    }
 }

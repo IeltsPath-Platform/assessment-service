@@ -113,7 +113,7 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
     public static final java.util.Set<String> HANDLED_TABLES = java.util.Set.of(
             "assessment_attempts", "learner_submissions", "grading_jobs", "human_reviews", "human_review_submissions",
             "essay_grade_comparisons", "examiner_qa_reviews", "ai_gold_essays", "placement_speaking_grades",
-            "video_practice_attempts", "llm_usage_daily", "human_review_model_answers");
+            "video_practice_attempts", "llm_usage_daily", "human_review_model_answers", "mock_attempt_starts", "mock_examiner_credit_intents");
 
     /** Stands in for a deleted examiner or reviewer in columns that cannot be empty. */
     public static final UUID DELETED_USER = new UUID(0L, 0L);
@@ -162,6 +162,8 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
         jdbc.update("DELETE FROM attempt_items WHERE id IN (" + items + ")", userId);
         jdbc.update("DELETE FROM attempt_sections WHERE attempt_id IN (" + attempts + ")", userId);
         jdbc.update("DELETE FROM placement_speaking_grades WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM mock_attempt_starts WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM mock_examiner_credit_intents WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM assessment_attempts WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM video_practice_attempts WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM llm_usage_daily WHERE user_id = ?", userId);
@@ -192,6 +194,8 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
         jdbc.update("UPDATE ai_gold_essays SET created_by = ? WHERE created_by = ?", DELETED_USER, userId);
         // The row stays so the retention job still deletes the examiner's recorded model answer from storage.
         jdbc.update("UPDATE human_review_model_answers SET examiner_id = ? WHERE examiner_id = ?", DELETED_USER, userId);
+        // A request still waiting for this examiner is then refused by recovery, and its credit goes back.
+        jdbc.update("UPDATE mock_examiner_credit_intents SET examiner_id = ? WHERE examiner_id = ?", DELETED_USER, userId);
     }
 
     public void markJobDone(UUID eventId) {

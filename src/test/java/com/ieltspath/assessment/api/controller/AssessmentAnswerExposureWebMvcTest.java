@@ -197,7 +197,7 @@ class AssessmentAnswerExposureWebMvcTest {
                 AttemptStatus.IN_PROGRESS, now, null, null, 0, now, now));
 
         mockMvc.perform(post("/api/assessments/attempts").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"packageVersionId":"%s","mode":"STANDARD","channel":"WEB","attemptType":"QUIZ",
+                        {"packageVersionId":"%s","mode":"STANDARD","channel":"WEB","attemptType":"MOCK",
                          "expiresAt":"2099-01-01T00:00:00Z","sections":[{"contentSectionId":"%s","items":[]}]}
                         """.formatted(versionId, UUID.randomUUID())))
                 .andExpect(status().isCreated())

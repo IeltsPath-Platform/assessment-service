@@ -27,24 +27,29 @@ public class SaveAttemptResponseUseCase {
     private final AttemptItemRepository items;
     private final AttemptResponseRepository responses;
     private final AttemptSectionRepository sections;
+    private final MockExamProgress mockProgress;
 
     public SaveAttemptResponseUseCase(
             AssessmentAttemptRepository attempts,
             AttemptItemRepository items,
             AttemptResponseRepository responses,
-            AttemptSectionRepository sections
+            AttemptSectionRepository sections,
+            MockExamProgress mockProgress
     ) {
         this.attempts = attempts;
         this.items = items;
         this.responses = responses;
         this.sections = sections;
+        this.mockProgress = mockProgress;
     }
 
     @Transactional
     public AttemptResponseResult execute(SaveAttemptResponseCommand command) {
         var attempt = attempts.findByIdAndUserId(command.attemptId(), command.userId())
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài thi. Vui lòng kiểm tra lại."));
-        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
+        // A mock exam may have run out of time since the learner's last request: lock what is due before saving.
+        boolean examEnded = mockProgress.advance(attempt, Instant.now());
+        if (examEnded || attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
             throw new InvalidAssessmentStateException("Chỉ có thể lưu câu trả lời khi lượt làm bài đang diễn ra.");
         }
         if (attempt.isPastDeadline(Instant.now())) {

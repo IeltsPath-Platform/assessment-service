@@ -34,7 +34,7 @@ in one transaction:
 
 - the attempt type derived from the package type (`TOPIC_TEST`→`TOPIC_GATE`, `COURSE_TEST`→`COURSE_GATE`,
   `MOCK_TEST`→`MOCK`,
-  `PLACEMENT_TEST`→`PLACEMENT`, `QUIZ`→`QUIZ`; `PRACTICE_SET` and `LESSON` → `422 PACKAGE_NOT_ATTEMPTABLE`);
+  `PLACEMENT_TEST`→`PLACEMENT`; `PRACTICE_SET` and `LESSON` → `422 PACKAGE_NOT_ATTEMPTABLE`);
 - Reading `section_snapshot` `{title, skill, instructions, passage?}`; an audio section instead stores
   `{title, skill, instructions, audio:{url,durationSeconds}, solution:{transcript}}`, using Content's resolved `mediaUrl`;
 - `question_snapshot` `{stem, options}` (no answer);
@@ -47,8 +47,9 @@ None of it is re-read from Content later. No learning goal is looked up; `learni
 
 Only a `PRACTICE_TEST` attempt started with `mode = TIMED` has a deadline: `expiresAt` is the start time plus the sum of
 the `time_limit_seconds` of the selected sections, and every one of those sections must have a limit (otherwise the
-start fails with `PackageNotAttemptableException`). `PLACEMENT`, `MOCK`, `TOPIC_GATE`, `COURSE_GATE` and `QUIZ` attempts
-start with `expiresAt = null` whatever the mode, so they never expire and always accept answers and a submit.
+start fails with `PackageNotAttemptableException`). `PLACEMENT`, `TOPIC_GATE` and `COURSE_GATE` attempts
+start with `expiresAt = null` whatever the mode, so they never expire and always accept answers and a submit. A `MOCK`
+attempt has no overall `expiresAt` either: each skill has its own server-owned deadline (see "Mock exams" below).
 
 The server enforces the deadline, on saving a response and on submit. A practice test gets a 30 second grace after
 `expiresAt` (`AssessmentAttempt.PRACTICE_GRACE`) for the client that submits at the deadline; past it, saving a response
@@ -63,6 +64,24 @@ defaults to `READING`; an unparseable snapshot produces null fields. The latest 
 Both keys are absent below 70; a passing result without section transcripts has `sectionSolutions:[]`.
 `AssessmentCompleted.v2` carries no transcript.
 
+### Mock exams
+
+A mock exam is the full test (Listening, Reading, Writing, Speaking, in that order) started by Learning after it takes
+the fee: `POST /internal/assessments/mock-attempts` (idempotent by `requestId`), with
+`GET /internal/assessments/mock-attempts/eligibility` checked first. Each skill has a deadline the server owns, set when
+the previous skill ends; completing any part of a skill completes the skill, and a skill that ended cannot be reopened,
+answered or sent an essay or recording. Reads lock a skill whose time ran out (after `assessment.mock.grace-seconds`) and
+`MockExamDeadlineScheduler` closes exams nobody is reading. When the last skill ends, `MockExamAiGrading` sends the handed-in essays
+(or saved drafts) and the recordings to the AI graders; the result is the placement report shape at
+`GET /api/assessments/attempts/{id}/mock-result`. A skill that could not be graded leaves a `partial` result: Learning
+refunds the fee and the attempt stops counting toward the 24-hour limit (Free 1, Premium 3), which
+`GET /api/assessments/mock-exams/allowance` reports. A learner may then have an examiner grade Writing or Speaking again
+(`/api/assessments/attempts/{id}/mock-examiner`, Premium credits as for any review); the examiner's band is written as
+the next result version. V43 persists examiner request generations/work keys before consuming credits; pending creation
+and refunds are recovered every `assessment.mock.examiner-recovery-ms` (30000 ms, up to 100 intents). Access V23 terminal
+close prevents a stale worker spending a compensated key. `refundPending` stays true until compensation is confirmed;
+deploy Access before Assessment. Full rules, errors and settings: [mock-exam-v1](../../docs/contracts/mock-exam-v1.md).
+
 ### Grading
 
 - **Objective automatic:** when every item's answer spec is gradable (answer spec v1, `docs/contracts/answer-spec-v1.md`), submit
@@ -71,8 +90,8 @@ Both keys are absent below 70; a passing result without section transcripts has 
 - **Topic/course gate essays:** a submitted essay is queued for free background AI grading after the attempt is
   submitted. Essay answers use the `passBand` captured in the answer snapshot; an omitted essay scores zero. The result
   and `AssessmentCompleted.v2` outbox row are written after all submitted essays finish grading. Missing LLM settings,
-  provider errors, invalid replies, or a reached daily quota create a queued human-review job. `MOCK` essays stay on the
-  existing human grading path.
+  provider errors, invalid replies, or a reached daily quota create a queued human-review job. `MOCK` Writing and
+  Speaking are graded by AI when the exam ends (see "Mock exams").
 - **Human:** other ungradable items are left for graders to complete through the endpoints below.
 - Submitting after the deadline (see "Deadline" above) commits `EXPIRED` and returns `409 ATTEMPT_EXPIRED`.
 

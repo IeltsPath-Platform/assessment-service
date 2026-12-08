@@ -37,7 +37,8 @@ public class GetHumanReviewRecordingUrlUseCase {
         }
         HumanReviewStore.Recording recording = reviews.recordingFor(jobId, examinerId, index)
                 .orElseThrow(() -> new AssessmentAccessDeniedException("Vui lòng nhận bài chấm trước khi nghe bản ghi âm."));
-        if (!PracticeRecordingKeys.isOwnedBy(recording.objectKey(), recording.learnerId())) {
+        if (!PracticeRecordingKeys.isOwnedBy(recording.objectKey(), recording.learnerId())
+                && !PracticeRecordingKeys.isExamRecordingOwnedBy(recording.objectKey(), recording.learnerId())) {
             throw new AssessmentNotFoundException("Không tìm thấy bản ghi âm cần chấm.");
         }
         int ttl = properties.getRecordingUrlTtlSeconds();

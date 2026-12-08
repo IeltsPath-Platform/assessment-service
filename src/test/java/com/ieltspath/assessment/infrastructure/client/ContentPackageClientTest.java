@@ -104,6 +104,21 @@ class ContentPackageClientTest {
     }
 
     @Test
+    void keepsTheWritingChartFromContentsPackageContract() {
+        body.set("""
+                {"packageVersionId":"%s","packageType":"MOCK_TEST","sections":[{
+                  "sectionId":"20000000-0000-4000-8000-000000000701","skill":"WRITING","items":[{
+                    "questionVersionId":"20000000-0000-4000-8000-000000000002","sortOrder":1,
+                    "stem":"The chart shows sales.","answerSpec":{"type":"ESSAY","task":"TASK_1"},"maxScore":9,
+                    "images":[{"mediaUrl":"https://cdn/chart.webp","altText":"Sales chart"}]}]}]}
+                """.formatted(VERSION));
+
+        var writing = client().findPackageVersion(VERSION).orElseThrow().sections().getFirst().items().getFirst();
+
+        assertEquals(List.of(new ContentPackageProvider.Image("https://cdn/chart.webp", "Sales chart")), writing.images());
+    }
+
+    @Test
     void readsThePoolCapturedByContentForAPlacementVersion() {
         body.set("""
                 {"packageVersionId":"%s","packageId":"20000000-0000-4000-8000-000000000301",
@@ -153,7 +168,7 @@ class ContentPackageClientTest {
         assertThrows(ContentUnavailableException.class, () -> client().findPackageVersion(VERSION));
 
         status.set(200);
-        body.set("{\"packageVersionId\":\"" + UUID.randomUUID() + "\",\"packageType\":\"QUIZ\",\"sections\":[]}");
+        body.set("{\"packageVersionId\":\"" + UUID.randomUUID() + "\",\"packageType\":\"MOCK_TEST\",\"sections\":[]}");
         assertThrows(ContentUnavailableException.class, () -> client().findPackageVersion(VERSION),
                 "a response for another version is rejected");
     }

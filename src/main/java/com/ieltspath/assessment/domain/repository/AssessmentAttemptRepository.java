@@ -13,4 +13,18 @@ public interface AssessmentAttemptRepository {
     Optional<AssessmentAttempt> findByIdAndUserId(UUID id, UUID userId);
     List<AssessmentAttempt> findByUserId(UUID userId);
     long countPlacementAttemptsSince(UUID userId, Instant since);
+    /**
+     * Mock attempts started since then, not counting cancelled ones or ones whose result is partial: an attempt whose fee
+     * is given back also gives its slot back.
+     */
+    long countMockAttemptsSince(UUID userId, Instant since);
+
+    /** Start of the oldest mock attempt counted since then, empty when none is. */
+    java.util.Optional<Instant> earliestMockAttemptSince(UUID userId, Instant since);
+    /** The learner's mock attempt that is still in progress, if any; a learner has at most one. */
+    Optional<AssessmentAttempt> findRunningMockAttempt(UUID userId);
+    /** Mock attempts still running, oldest first, for the job that closes the ones whose time has run out. */
+    List<UUID> findRunningMockAttemptIds(int limit);
+    /** The attempt, locked for this transaction, unless another instance holds it or it is no longer running. */
+    Optional<AssessmentAttempt> lockRunningById(UUID id);
 }

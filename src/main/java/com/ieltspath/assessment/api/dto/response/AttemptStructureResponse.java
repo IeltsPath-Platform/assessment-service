@@ -10,10 +10,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-public record AttemptStructureResponse(List<Section> sections) {
-    /** {@code startedAt} is null until the learner first opens the section, {@code completedAt} until they finish it. */
+/** {@code serverNow} is the server clock at the time of reading; a mock exam countdown follows it, not the browser clock. */
+public record AttemptStructureResponse(List<Section> sections, Instant serverNow) {
+    /**
+     * {@code startedAt} is null until the learner first opens the section, {@code completedAt} until they finish it.
+     * {@code deadlineAt} is when a mock exam section locks; absent for any other attempt.
+     */
     public record Section(UUID id, UUID contentSectionId, int sortOrder, Integer partNo, Snapshot snapshot, List<Item> items,
-                          Instant startedAt, Instant completedAt) {}
+                          Instant startedAt, Instant completedAt,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Instant deadlineAt) {}
 
     public record Snapshot(String title, String skill, String instructions, Integer partNo, List<Group> groups,
                            @JsonInclude(JsonInclude.Include.NON_NULL) String passage,
@@ -73,7 +78,8 @@ public record AttemptStructureResponse(List<Section> sections) {
                                         item.answerSeconds()))
                                 .toList(),
                         section.startedAt(),
-                        section.completedAt()))
-                .toList());
+                        section.completedAt(),
+                        section.deadlineAt()))
+                .toList(), result.serverNow());
     }
 }

@@ -32,7 +32,7 @@ class SubmitAssessmentAttemptUseCaseTest {
         when(repository.findByIdAndUserId(attemptId, userId)).thenReturn(Optional.of(attempt));
         when(repository.save(attempt)).thenReturn(attempt);
         SubmitAssessmentAttemptUseCase submit = new SubmitAssessmentAttemptUseCase(repository, gateGrading,
-                mock(AttemptSectionRepository.class));
+                mock(AttemptSectionRepository.class), mock(MockExamProgress.class));
         SubmitAssessmentAttemptCommand command = new SubmitAssessmentAttemptCommand(userId, attemptId);
 
         assertEquals(AttemptStatus.SUBMITTED, submit.execute(command).status());
@@ -61,7 +61,7 @@ class SubmitAssessmentAttemptUseCaseTest {
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(sections.findByAttemptId(open.getId())).thenReturn(List.of(section(open.getId(), sectionId)));
         SubmitAssessmentAttemptUseCase submit = new SubmitAssessmentAttemptUseCase(repository,
-                mock(EnqueueGateEssayGradingService.class), sections);
+                mock(EnqueueGateEssayGradingService.class), sections, mock(MockExamProgress.class));
 
         submit.execute(new SubmitAssessmentAttemptCommand(userId, open.getId(), List.of(
                 new SubmitAssessmentAttemptCommand.SectionTime(sectionId, 95),

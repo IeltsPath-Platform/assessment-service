@@ -3,11 +3,8 @@ package com.ieltspath.assessment.application.service;
 import com.ieltspath.assessment.application.port.EssayGradingStore.Ungraded;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.usecase.EnqueueGateEssayGradingService;
-import com.ieltspath.assessment.application.usecase.GateResultAssembler;
-import com.ieltspath.assessment.application.usecase.PlacementGradingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -22,26 +19,23 @@ import java.util.UUID;
 
 /**
  * What happens to an essay Learning did not grade (it failed, the learner was past the daily allowance, or Learning never
- * answered): a placement test completes the essay without a band, so the result carries no Writing score; a topic,
- * course or official practice test hands the essay to an examiner. The reason on the examiner's job keeps the old labels.
+ * answered): a placement test or a mock exam completes the essay without a band, so the result carries no Writing score;
+ * a topic, course or official practice test hands the essay to an examiner. The reason on the examiner's job keeps the
+ * old labels.
  */
 @Component
 public class EssayGradingHandOver {
     private static final Logger log = LoggerFactory.getLogger(EssayGradingHandOver.class);
 
     private final GateEssayJobStore jobs;
-    // Looked up when needed: placement grading and the delegation that calls this refer to each other.
-    private final ObjectProvider<PlacementGradingService> placement;
-    private final ObjectProvider<GateResultAssembler> assembler;
+    private final AttemptGradingRouter router;
     private final TransactionTemplate afterCommit;
     private final Clock clock = Clock.systemUTC();
 
-    public EssayGradingHandOver(GateEssayJobStore jobs, ObjectProvider<PlacementGradingService> placement,
-                                ObjectProvider<GateResultAssembler> assembler,
+    public EssayGradingHandOver(GateEssayJobStore jobs, AttemptGradingRouter router,
                                 PlatformTransactionManager transactionManager) {
         this.jobs = jobs;
-        this.placement = placement;
-        this.assembler = assembler;
+        this.router = router;
         this.afterCommit = new TransactionTemplate(transactionManager);
         this.afterCommit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -49,8 +43,9 @@ public class EssayGradingHandOver {
     /** Moves one job on; the job must be in processing. Call inside the transaction that holds it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void handOver(Ungraded ungraded) {
-        if (placement.getObject().handles(ungraded.attemptId())) {
-            log.warn("Placement essay was not graded: jobId={}, code={}", ungraded.jobId(), ungraded.code());
+        if (router.keepsUngradedEssay(ungraded.attemptId())) {
+            log.warn("Essay of a placement test or mock exam was not graded: jobId={}, code={}", ungraded.jobId(),
+                    ungraded.code());
             jobs.complete(ungraded.jobId(), null, null, clock.instant());
             return;
         }
@@ -72,8 +67,7 @@ public class EssayGradingHandOver {
     /** Completes the attempt when every essay of it has an outcome. Call inside a transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void completeAttemptIfGraded(UUID attemptId) {
-        if (placement.getObject().handles(attemptId)) placement.getObject().completeIfGraded(attemptId);
-        else assembler.getObject().completeIfGraded(attemptId);
+        router.completeIfGraded(attemptId);
     }
 
     /** Completes the attempt in its own transaction once the one that is running has committed. */

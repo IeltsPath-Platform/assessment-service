@@ -48,13 +48,22 @@ public interface ContentPackageProvider {
     /** {@code options} is null for a fill question; {@code answerSpec} follows answer-spec v1. */
     record Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
                 Map<String, Object> answerSpec, String explanation, BigDecimal maxScore,
-                List<KnowledgePointWeight> knowledgePoints, UUID groupId) {
+                List<KnowledgePointWeight> knowledgePoints, UUID groupId, List<Image> images) {
+        public Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
+                    Map<String, Object> answerSpec, String explanation, BigDecimal maxScore,
+                    List<KnowledgePointWeight> knowledgePoints, UUID groupId) {
+            this(questionVersionId, sortOrder, stem, options, answerSpec, explanation, maxScore, knowledgePoints, groupId,
+                    List.of());
+        }
         public Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
                     Map<String, Object> answerSpec, String explanation, BigDecimal maxScore,
                     List<KnowledgePointWeight> knowledgePoints) {
             this(questionVersionId, sortOrder, stem, options, answerSpec, explanation, maxScore, knowledgePoints, null);
         }
     }
+
+    /** A picture of the question, such as the chart of a Writing Task 1. */
+    record Image(String url, String altText) {}
 
     record Option(String optionKey, String content, int sortOrder) {}
 

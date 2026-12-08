@@ -20,10 +20,13 @@ import java.util.UUID;
 public class StartAttemptSectionUseCase {
     private final AssessmentAttemptRepository attempts;
     private final AttemptSectionRepository sections;
+    private final MockExamProgress mockProgress;
 
-    public StartAttemptSectionUseCase(AssessmentAttemptRepository attempts, AttemptSectionRepository sections) {
+    public StartAttemptSectionUseCase(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
+                                      MockExamProgress mockProgress) {
         this.attempts = attempts;
         this.sections = sections;
+        this.mockProgress = mockProgress;
     }
 
     @Transactional
@@ -33,6 +36,15 @@ public class StartAttemptSectionUseCase {
         AttemptSection section = sections.findById(sectionId)
                 .filter(candidate -> candidate.attemptId().equals(attemptId))
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy phần thi trong lượt làm bài này."));
+        if (attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.MOCK) {
+            // The clock opens each skill by itself; a learner cannot open one ahead of its turn.
+            mockProgress.advance(attempt, Instant.now());
+            AttemptSection current = sections.findById(sectionId).orElse(section);
+            if (current.startedAt() == null) {
+                throw new InvalidAssessmentStateException("Phần thi này chưa đến lượt hoặc đã kết thúc.");
+            }
+            return;
+        }
         if (section.startedAt() != null || section.completed()) return;
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
             throw new InvalidAssessmentStateException("Chỉ có thể bắt đầu phần thi khi lượt làm bài đang diễn ra.");

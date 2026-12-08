@@ -2,7 +2,7 @@ package com.ieltspath.assessment.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
-import com.ieltspath.assessment.application.usecase.PlacementGradingService;
+import com.ieltspath.assessment.application.service.AttemptGradingRouter;
 import com.ieltspath.events.messaging.DeadLetterParking;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.rabbitmq.client.Channel;
@@ -26,7 +26,7 @@ public class PlacementSpeakingCompletedListener {
             PlacementSpeakingCompletedMessagingConfig.DLQ, FAILURE_HEADER);
     private final ObjectMapper json;
     private final PlacementSpeakingGradeStore grades;
-    private final PlacementGradingService grading;
+    private final AttemptGradingRouter grading;
     private final int maxAttempts;
     private com.ieltspath.assessment.application.port.DeletedUserStore deletedUsers;
 
@@ -36,7 +36,7 @@ public class PlacementSpeakingCompletedListener {
     }
 
     public PlacementSpeakingCompletedListener(ObjectMapper json, PlacementSpeakingGradeStore grades,
-                                              PlacementGradingService grading,
+                                              AttemptGradingRouter grading,
                                               @Value("${assessment.placement.speaking-grading.max-delivery-attempts:5}") int maxAttempts) {
         this.json = json; this.grades = grades; this.grading = grading; this.maxAttempts = maxAttempts;
     }

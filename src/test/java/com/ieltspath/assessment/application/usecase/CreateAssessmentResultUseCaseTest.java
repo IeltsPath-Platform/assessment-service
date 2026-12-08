@@ -74,7 +74,7 @@ class CreateAssessmentResultUseCaseTest {
     private void stubAttemptById(AttemptStatus status) {
         Instant now = Instant.now();
         when(attempts.findById(attemptId)).thenReturn(Optional.of(new AssessmentAttempt(attemptId,
-                userId, UUID.randomUUID(), AttemptType.QUIZ, AttemptMode.STANDARD, AttemptChannel.WEB,
+                userId, UUID.randomUUID(), AttemptType.MOCK, AttemptMode.STANDARD, AttemptChannel.WEB,
                 status, now, now, null, 1, now, now, UUID.randomUUID())));
     }
 

@@ -47,7 +47,8 @@ class HumanReviewServiceShortChecklistTest {
     @BeforeEach
     void setUp() {
         service = new HumanReviewService(store, json, mock(ErrorTypeCatalog.class), mock(ExaminerAssignmentService.class),
-                mock(GradingRequestAnnouncer.class), completed, learning);
+                mock(GradingRequestAnnouncer.class), completed, learning,
+                mock(MockExaminerResultService.class));
         when(store.skillOf(JOB)).thenReturn(Optional.of("WRITING"));
         when(store.checklistCodesOf(JOB)).thenReturn(Optional.of(List.of("OV_TREND", "DATA_FIG")));
         when(store.complete(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(

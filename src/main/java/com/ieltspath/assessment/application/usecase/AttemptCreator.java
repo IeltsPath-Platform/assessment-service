@@ -158,6 +158,7 @@ public class AttemptCreator {
         snapshot.put("stem", item.stem());
         snapshot.put("options", item.options());
         snapshot.put("groupId", item.groupId());
+        if (!item.images().isEmpty()) snapshot.put("images", item.images());
         return write(snapshot);
     }
 

@@ -24,13 +24,16 @@ import java.util.UUID;
 public class AccessHumanGradingCreditClient implements HumanGradingCreditPort {
     private final RestClient client;
     private final ResilientCall resilientCall;
+    private final AssessmentServiceTokenProvider serviceTokens;
 
     @Autowired
     public AccessHumanGradingCreditClient(RestClient.Builder builder,
-            @Value("${assessment.access.base-url:http://localhost:8084}") String baseUrl, ResilientCall resilientCall) {
+            @Value("${assessment.access.base-url:http://localhost:8084}") String baseUrl, ResilientCall resilientCall,
+            AssessmentServiceTokenProvider serviceTokens) {
         var factory = DownstreamRequestFactory.create();
         this.client = builder.requestFactory(factory).baseUrl(baseUrl).build();
         this.resilientCall = resilientCall;
+        this.serviceTokens = serviceTokens;
     }
 
     AccessHumanGradingCreditClient(RestClient client) {
@@ -40,6 +43,7 @@ public class AccessHumanGradingCreditClient implements HumanGradingCreditPort {
     AccessHumanGradingCreditClient(RestClient client, ResilientCall resilientCall) {
         this.client = client;
         this.resilientCall = resilientCall;
+        this.serviceTokens = null;
     }
 
     @Override
@@ -51,6 +55,33 @@ public class AccessHumanGradingCreditClient implements HumanGradingCreditPort {
     @Override
     public void refund(UUID submissionId) {
         post("/refund", submissionId);
+    }
+
+    @Override
+    public boolean consumeMock(UUID userId, UUID creditKey) {
+        CreditResponse response = postMock("/consume", userId, creditKey);
+        return response != null && Boolean.TRUE.equals(response.charged());
+    }
+
+    @Override
+    public void closeMock(UUID userId, UUID creditKey) {
+        postMock("/close", userId, creditKey);
+    }
+
+    private CreditResponse postMock(String path, UUID userId, UUID creditKey) {
+        try {
+            return resilientCall.call("access", CallKind.IDEMPOTENT_WRITE, () -> client.post()
+                    .uri("/internal/access/mock-examiner-credits" + path)
+                    .header(HttpHeaders.AUTHORIZATION, serviceTokens.authorizationHeader())
+                    .header("X-Correlation-Id", GatewayRequestContext.correlationId())
+                    .body(new MockCreditRequest(userId, creditKey)).retrieve().body(CreditResponse.class));
+        } catch (DownstreamUnavailableException unavailable) {
+            throw new RestClientException("Dịch vụ lượt chấm tạm thời không khả dụng.", unavailable);
+        } catch (HttpClientErrorException exception) {
+            if (exception.getStatusCode() == HttpStatus.PAYMENT_REQUIRED) throw new HumanGradingCreditInsufficientException();
+            if (exception.getStatusCode() == HttpStatus.CONFLICT) throw new HumanGradingCreditConflictException();
+            throw exception;
+        }
     }
 
     private CreditResponse post(String path, UUID submissionId) {
@@ -76,6 +107,7 @@ public class AccessHumanGradingCreditClient implements HumanGradingCreditPort {
     }
 
     private record CreditRequest(UUID submissionId) {}
+    private record MockCreditRequest(UUID userId, UUID creditKey) {}
 
     private record CreditResponse(UUID submissionId, Integer remainingCredits, Boolean charged) {}
 }

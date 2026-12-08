@@ -26,13 +26,15 @@ public class SubmitAssessmentAttemptUseCase {
     private final AssessmentAttemptRepository repository;
     private final EnqueueGateEssayGradingService gateEssayGrading;
     private final AttemptSectionRepository sections;
+    private final MockExamProgress mockProgress;
 
     public SubmitAssessmentAttemptUseCase(AssessmentAttemptRepository repository,
                                           EnqueueGateEssayGradingService gateEssayGrading,
-                                          AttemptSectionRepository sections) {
+                                          AttemptSectionRepository sections, MockExamProgress mockProgress) {
         this.repository = repository;
         this.gateEssayGrading = gateEssayGrading;
         this.sections = sections;
+        this.mockProgress = mockProgress;
     }
 
     @Transactional(noRollbackFor = AttemptExpiredException.class)
@@ -41,6 +43,12 @@ public class SubmitAssessmentAttemptUseCase {
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài thi. Vui lòng kiểm tra lại."));
         if (attempt.getStatus() == AttemptStatus.SUBMITTED) {
             return AssessmentAttemptResult.from(attempt);
+        }
+        if (attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.MOCK) {
+            // Handing in a mock exam ends every skill still open, then submits and grades it like a timed-out one.
+            mockProgress.finishAll(attempt, Instant.now());
+            recordSectionTimes(c.attemptId(), c.sectionSeconds());
+            return AssessmentAttemptResult.from(repository.findById(c.attemptId()).orElse(attempt));
         }
         try {
             attempt.submit(Instant.now());

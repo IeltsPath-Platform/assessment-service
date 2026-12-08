@@ -141,7 +141,7 @@ class StartAssessmentAttemptUseCaseTest {
 
     @Test
     void sectionWithoutPassageOmitsTheKey() throws Exception {
-        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("QUIZ", null)));
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("TOPIC_TEST", null)));
 
         useCase().execute(command());
 
@@ -173,8 +173,18 @@ class StartAssessmentAttemptUseCaseTest {
     }
 
     @Test
+    void aMockTestCannotBeStartedThroughTheLearnersOwnRequest() {
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("MOCK_TEST", null)));
+
+        var refused = assertThrows(PackageNotAttemptableException.class, () -> useCase().execute(command()));
+
+        assertTrue(refused.getMessage().contains("Thi thử"));
+        verify(sections, never()).saveAll(any());
+    }
+
+    @Test
     void timedModeNeverAddsADeadlineToPackagesThatAreNotPracticeTests() {
-        for (String type : List.of("PLACEMENT_TEST", "QUIZ", "MOCK_TEST", "TOPIC_TEST", "COURSE_TEST")) {
+        for (String type : List.of("PLACEMENT_TEST", "TOPIC_TEST", "COURSE_TEST")) {
             when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version(type, "Paragraph A.")));
 
             var started = useCase().execute(new StartAssessmentAttemptCommand(userId, versionId, AttemptMode.TIMED,
