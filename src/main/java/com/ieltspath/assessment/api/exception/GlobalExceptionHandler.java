@@ -67,6 +67,33 @@ public class GlobalExceptionHandler {
                 r.getRequestURI(), null, "UPLOAD_TOO_LARGE");
     }
 
+    @ExceptionHandler(com.ieltspath.events.messaging.UnknownDeadLetterQueueException.class)
+    public ResponseEntity<ErrorResponse> unknownDeadLetterQueue(Exception e, HttpServletRequest r) {
+        return build(HttpStatus.NOT_FOUND, "Không tìm thấy hàng đợi lỗi này.", r.getRequestURI(),
+                Map.of("code", "UNKNOWN_DEAD_LETTER_QUEUE"), "UNKNOWN_DEAD_LETTER_QUEUE");
+    }
+
+    @ExceptionHandler(com.ieltspath.events.messaging.InvalidDeadLetterBatchException.class)
+    public ResponseEntity<ErrorResponse> invalidDeadLetterBatch(Exception e, HttpServletRequest r) {
+        return build(HttpStatus.BAD_REQUEST, "Số tin mỗi lượt phải từ 1 đến 500.", r.getRequestURI(),
+                Map.of("code", "INVALID_DEAD_LETTER_BATCH"), "INVALID_DEAD_LETTER_BATCH");
+    }
+
+    @ExceptionHandler(com.ieltspath.events.messaging.DeadLetterReplayStoppedException.class)
+    public ResponseEntity<ErrorResponse> deadLetterReplayStopped(com.ieltspath.events.messaging.DeadLetterReplayStoppedException e,
+                                                                 HttpServletRequest r) {
+        log.error("Dead-letter replay stopped part way", e);
+        java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+        details.put("code", "DEAD_LETTER_REPLAY_STOPPED");
+        details.put("moved", String.valueOf(e.moved()));
+        if (e.remaining() != null) {
+            details.put("remaining", String.valueOf(e.remaining()));
+        }
+        return build(HttpStatus.SERVICE_UNAVAILABLE,
+                "Chạy lại bị dừng giữa chừng: đã gửi lại " + e.moved() + " tin. Hãy kiểm tra RabbitMQ rồi chạy lại phần còn lại.",
+                r.getRequestURI(), details, "DEAD_LETTER_REPLAY_STOPPED");
+    }
+
     @ExceptionHandler(JobAlreadyClaimedException.class)
     public ResponseEntity<ErrorResponse> claimed(JobAlreadyClaimedException e, HttpServletRequest r) {
         return build(HttpStatus.CONFLICT, e.getMessage(), r.getRequestURI(), null, "JOB_ALREADY_CLAIMED");

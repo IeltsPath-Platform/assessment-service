@@ -22,6 +22,10 @@ class BusinessControllerRoleConventionTest {
 
         for (var candidate : scanner.findCandidateComponents("com.ieltspath.assessment.api.controller")) {
             Class<?> controller = Class.forName(candidate.getBeanClassName());
+            // Replaying failed messages is system operation, not assessment business, so it stays with the administrator.
+            if (controller == DeadLetterAdminController.class) {
+                continue;
+            }
             check(controller, controller, violations);
             for (var method : controller.getDeclaredMethods()) {
                 check(method, controller, violations);
