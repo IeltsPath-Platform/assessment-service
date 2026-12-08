@@ -20,7 +20,7 @@ public interface TestExaminerReviewStore {
                  String text, JsonNode question, JsonNode answer) {}
     record Review(UUID reviewId, UUID attemptId, UUID itemId, UUID submissionId, UUID learnerId,
                   String status, BigDecimal band, JsonNode criteria, List<String> errorCodes, String feedback,
-                  UUID examinerId) {
+                  UUID examinerId, String skill) {
         public boolean done() { return "DONE".equals(status); }
     }
     record LegacyJob(UUID jobId, UUID attemptId, UUID itemId, UUID submissionId, String attemptType, String reason) {}

@@ -13,7 +13,13 @@ import com.ieltspath.assessment.domain.vo.PlacementPool;
  */
 public record PlacementResultResponse(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                                       List<Section> sections, PlacementPool pool, Double ceiling,
-                                      boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback) {
+                                      boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback,
+                                      List<String> pendingExaminerSkills) {
+    public PlacementResultResponse(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
+                                   List<Section> sections, PlacementPool pool, Double ceiling, boolean reachedCeiling,
+                                   boolean partial, SpeakingFeedback speakingFeedback) {
+        this(attemptId,overallBand,completedAt,skills,sections,pool,ceiling,reachedCeiling,partial,speakingFeedback,List.of());
+    }
     public record SkillBand(String skill, double band, boolean atCeiling) {}
 
     public record Section(String skill, String title, List<Question> questions, List<Essay> essays) {}
@@ -41,7 +47,8 @@ public record PlacementResultResponse(UUID attemptId, Double overallBand, Instan
                 r.sections().stream().map(PlacementResultResponse::section).toList(), r.pool(), r.ceiling(),
                 r.reachedCeiling(), r.partial(), r.speakingFeedback() == null ? null : new SpeakingFeedback(
                         r.speakingFeedback().summary(), r.speakingFeedback().criteria().stream()
-                        .map(c -> new Criterion(c.code(), c.band(), c.comment())).toList()));
+                        .map(c -> new Criterion(c.code(), c.band(), c.comment())).toList()),
+                r.pendingExaminerSkills().stream().map(Enum::name).toList());
     }
 
     private static Section section(PlacementResult.Section s) {

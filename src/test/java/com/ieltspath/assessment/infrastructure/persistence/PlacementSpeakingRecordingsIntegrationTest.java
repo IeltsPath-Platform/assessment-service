@@ -41,11 +41,11 @@ class PlacementSpeakingRecordingsIntegrationTest {
         UUID attempt = placementAttempt(user);
         UUID speaking = item(section(attempt, 0, "{\"skill\":\"SPEAKING\",\"partNo\":2}"));
         UUID reading = item(section(attempt, 1, "{\"skill\":\"READING\",\"partNo\":1}"));
-        recording(user, speaking, "speaking/one.wav");
+        UUID submission = recording(user, speaking, "speaking/one.wav");
         recording(user, reading, "speaking/not-a-speaking-section.wav");
 
         assertEquals(List.of(new PlacementSpeakingGradeStore.RecordingItem(speaking, 2, 1, "Describe your town.",
-                "speaking/one.wav")), grades.recordings(attempt, user));
+                "speaking/one.wav", submission)), grades.recordings(attempt, user));
     }
 
     @Test void usesTheSectionOrderWhenTheSectionHasNoPartNumber() {
@@ -87,9 +87,11 @@ class PlacementSpeakingRecordingsIntegrationTest {
         return id;
     }
 
-    private static void recording(UUID user, UUID item, String objectKey) {
+    private static UUID recording(UUID user, UUID item, String objectKey) {
+        UUID submission = UUID.randomUUID();
         jdbc.update("INSERT INTO learner_submissions(id,user_id,attempt_item_id,prompt_snapshot,skill,audio_reference,"
                         + "status,submission_key) VALUES(?,?,?,CAST('{}' AS JSONB),'SPEAKING',?,'SUBMITTED',?)",
-                UUID.randomUUID(), user, item, objectKey, UUID.randomUUID().toString());
+                submission, user, item, objectKey, UUID.randomUUID().toString());
+        return submission;
     }
 }

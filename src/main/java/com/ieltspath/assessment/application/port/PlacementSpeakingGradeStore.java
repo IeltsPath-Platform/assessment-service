@@ -10,7 +10,11 @@ import java.util.UUID;
 
 /** Persistence boundary for asynchronous placement Speaking grades. */
 public interface PlacementSpeakingGradeStore {
-    record RecordingItem(UUID attemptItemId, int partNo, int questionNo, String question, String objectKey) { }
+    record RecordingItem(UUID attemptItemId, int partNo, int questionNo, String question, String objectKey, UUID submissionId) {
+        public RecordingItem(UUID attemptItemId, int partNo, int questionNo, String question, String objectKey) {
+            this(attemptItemId, partNo, questionNo, question, objectKey, null);
+        }
+    }
     record Grade(String status, Double band, String feedback, String rubricCode, Integer rubricVersion,
                  String failureCode) { }
 

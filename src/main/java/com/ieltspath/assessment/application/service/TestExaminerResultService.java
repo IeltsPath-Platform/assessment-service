@@ -2,7 +2,6 @@ package com.ieltspath.assessment.application.service;
 
 import com.ieltspath.assessment.application.port.EssayGradeComparisonStore;
 import com.ieltspath.assessment.application.port.TestExaminerReviewStore;
-import com.ieltspath.assessment.application.usecase.GateResultAssembler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,9 +13,9 @@ public class TestExaminerResultService {
     private final TestExaminerReviewStore reviews;
     private final EssayGradeComparisonStore comparisons;
     private final ExaminerQaService qa;
-    private final GateResultAssembler assembler;
+    private final AttemptGradingRouter assembler;
     public TestExaminerResultService(TestExaminerReviewStore reviews, EssayGradeComparisonStore comparisons,
-                                     ExaminerQaService qa, GateResultAssembler assembler) {
+                                     ExaminerQaService qa, AttemptGradingRouter assembler) {
         this.reviews=reviews; this.comparisons=comparisons; this.qa=qa; this.assembler=assembler;
     }
     /** True means the review belongs to a test and must not be announced as a Learning practice submission. */
@@ -26,8 +25,10 @@ public class TestExaminerResultService {
         if (found.isEmpty()) return false;
         var review=found.get();
         if (review.done()) {
-            comparisons.recordStandaloneExaminer(review.submissionId(),review.band(),review.criteria(),review.errorCodes(),review.examinerId());
-            qa.sampleCompletedEssays(List.of(review.submissionId()));
+            if ("WRITING".equals(review.skill())) {
+                comparisons.recordStandaloneExaminer(review.submissionId(),review.band(),review.criteria(),review.errorCodes(),review.examinerId());
+                qa.sampleCompletedEssays(List.of(review.submissionId()));
+            }
             assembler.completeIfGraded(review.attemptId());
         }
         return true;

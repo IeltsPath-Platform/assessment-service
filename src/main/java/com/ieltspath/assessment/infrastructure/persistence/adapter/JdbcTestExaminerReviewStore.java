@@ -18,7 +18,7 @@ public class JdbcTestExaminerReviewStore implements TestExaminerReviewStore {
     private static final String REVIEWS = """
             SELECT t.review_submission_id,t.attempt_id,t.attempt_item_id,h.source_submission_id,h.learner_id,
                 CASE WHEN j.status='COMPLETED' THEN 'DONE' ELSE 'PENDING' END AS status,
-                h.band,h.criteria::text,h.error_codes,h.feedback,j.assigned_examiner_id
+                h.band,h.criteria::text,h.error_codes,h.feedback,j.assigned_examiner_id,t.skill
             FROM test_examiner_reviews t JOIN human_review_submissions h ON h.id=t.review_submission_id
             JOIN grading_jobs j ON j.human_review_submission_id=h.id
             """;
@@ -82,7 +82,7 @@ public class JdbcTestExaminerReviewStore implements TestExaminerReviewStore {
             return new Review(r.getObject("review_submission_id",UUID.class),r.getObject("attempt_id",UUID.class),
                     r.getObject("attempt_item_id",UUID.class),r.getObject("source_submission_id",UUID.class),
                     r.getObject("learner_id",UUID.class),r.getString("status"),r.getBigDecimal("band"),
-                    parse(r.getString("criteria")),codes,r.getString("feedback"),r.getObject("assigned_examiner_id",UUID.class));
+                    parse(r.getString("criteria")),codes,r.getString("feedback"),r.getObject("assigned_examiner_id",UUID.class),r.getString("skill"));
         };
     }
     private JsonNode parse(String value) {

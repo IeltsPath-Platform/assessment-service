@@ -13,7 +13,16 @@ import com.ieltspath.assessment.domain.vo.PlacementPool;
  */
 public record PlacementResult(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                               List<Section> sections, PlacementPool pool, Double ceiling,
-                              boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback) {
+                              boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback,
+                              List<Skill> pendingExaminerSkills) {
+    public PlacementResult {
+        pendingExaminerSkills = pendingExaminerSkills == null ? List.of() : List.copyOf(pendingExaminerSkills);
+    }
+    public PlacementResult(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
+                           List<Section> sections, PlacementPool pool, Double ceiling, boolean reachedCeiling,
+                           boolean partial, SpeakingFeedback speakingFeedback) {
+        this(attemptId,overallBand,completedAt,skills,sections,pool,ceiling,reachedCeiling,partial,speakingFeedback,List.of());
+    }
     public PlacementResult(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                            List<Section> sections) {
         this(attemptId, overallBand, completedAt, skills, sections, null, null, false, false, null);

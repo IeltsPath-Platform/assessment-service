@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
+import com.ieltspath.assessment.application.port.TestExaminerReviewStore;
+import com.ieltspath.assessment.application.service.SystemExaminerReviews;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
@@ -68,6 +70,14 @@ public class PlacementGradingService {
     private final PlacementSpeakingGradeStore speakingGrades;
     private final boolean speakingGradingEnabled;
     private final PlacementBandCeiling ceiling = new PlacementBandCeiling();
+    private SystemExaminerReviews examinerReviews;
+    private TestExaminerReviewStore reviewStore;
+
+    @Autowired
+    void setExaminerReviews(SystemExaminerReviews examinerReviews, TestExaminerReviewStore reviewStore) {
+        this.examinerReviews=examinerReviews;
+        this.reviewStore=reviewStore;
+    }
 
     @Autowired
     public PlacementGradingService(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
@@ -154,7 +164,8 @@ public class PlacementGradingService {
         // Writing and Speaking often finish together; only one of them may create the first result.
         results.lockForAttempt(attemptId);
         var attempt = attempts.findById(attemptId).orElse(null);
-        if (attempt == null || results.findLatestForUpdateByAttemptId(attemptId).isPresent()) return false;
+        if (attempt == null || attempt.getAttemptType() != AttemptType.PLACEMENT) return false;
+        var previous = results.findLatestForUpdateByAttemptId(attemptId).orElse(null);
         PlacementSpeakingGradeStore.Grade speakingGrade = speakingGrades == null ? null
                 : speakingGrades.find(attemptId).orElse(null);
         if (speakingGrade != null && "PENDING".equals(speakingGrade.status())) return false;
@@ -163,12 +174,35 @@ public class PlacementGradingService {
                 .anyMatch(state -> !GradingJobStatus.COMPLETED.name().equals(state.status()))) {
             return false;
         }
+        if (previous == null && examinerReviews != null) {
+            states.stream().filter(state -> state.hasContent() && state.band() == null)
+                    .forEach(state -> examinerReviews.essay(state.submissionId(), "LLM_FAILED"));
+            if (speakingGrade != null && "FAILED".equals(speakingGrade.status())
+                    && SystemExaminerReviews.recoverablePlacementSpeaking(speakingGrade.failureCode())) {
+                examinerReviews.speaking(attempt, speakingGrade.failureCode());
+            }
+        }
+        var reviews = reviewStore == null ? List.<TestExaminerReviewStore.Review>of() : reviewStore.forAttempt(attemptId);
+        Set<Skill> humanSkills = reviews.stream().collect(Collectors.groupingBy(TestExaminerReviewStore.Review::skill))
+                .entrySet().stream().filter(entry -> entry.getValue().stream().allMatch(r -> r.done() && r.band() != null))
+                .map(entry -> Skill.valueOf(entry.getKey())).collect(Collectors.toSet());
+        if (previous != null) {
+            Set<Skill> published = skillScores.findByResultId(previous.id()).stream()
+                    .filter(score -> score.gradingSource() == GradingSource.HUMAN).map(SkillScore::skill).collect(Collectors.toSet());
+            if (humanSkills.stream().allMatch(published::contains)) return false;
+        }
         Map<UUID, BigDecimal> bands = new HashMap<>();
         states.stream().filter(state -> state.band() != null)
                 .forEach(state -> bands.put(state.attemptItemId(), state.band()));
-        Set<UUID> sentEssays = states.stream().map(GateEssayJobStore.JobState::attemptItemId)
+        reviews.stream().filter(r -> r.done() && "WRITING".equals(r.skill()) && r.band() != null)
+                .forEach(r -> bands.put(r.itemId(), r.band()));
+        if (humanSkills.contains(Skill.SPEAKING)) {
+            var human = reviews.stream().filter(r -> "SPEAKING".equals(r.skill())).findFirst().orElseThrow();
+            speakingGrade = new PlacementSpeakingGradeStore.Grade("GRADED",human.band().doubleValue(),null,null,null,null);
+        }
+        Set<UUID> sentEssays = states.stream().filter(GateEssayJobStore.JobState::hasContent).map(GateEssayJobStore.JobState::attemptItemId)
                 .collect(Collectors.toSet());
-        finish(attempt, attemptItems.findByAttemptId(attemptId), bands, sentEssays, speakingGrade);
+        finish(attempt, attemptItems.findByAttemptId(attemptId), bands, sentEssays, speakingGrade, previous, humanSkills);
         return true;
     }
 
@@ -178,6 +212,12 @@ public class PlacementGradingService {
      */
     private void finish(AssessmentAttempt attempt, List<AttemptItem> items, Map<UUID, BigDecimal> essayBands,
                         Set<UUID> sentEssays, PlacementSpeakingGradeStore.Grade speakingGrade) {
+        finish(attempt,items,essayBands,sentEssays,speakingGrade,null,Set.of());
+    }
+
+    private void finish(AssessmentAttempt attempt, List<AttemptItem> items, Map<UUID, BigDecimal> essayBands,
+                        Set<UUID> sentEssays, PlacementSpeakingGradeStore.Grade speakingGrade,
+                        AssessmentResult previous, Set<Skill> humanSkills) {
         Map<UUID, Skill> skillBySection = sections.findByAttemptId(attempt.getId()).stream()
                 .collect(Collectors.toMap(AttemptSection::id, this::skillOf));
         Map<UUID, AttemptResponse> responseByItem = responses.findByAttemptItemIds(
@@ -242,13 +282,14 @@ public class PlacementGradingService {
         Map<Skill, Double> skillBands = bandsBySkill(objective, banded, pool);
         double uncapped = PlacementBandCalculator.overallBand(bandsBySkill(objective, banded, null).values());
         PlacementBandCeiling.CeilingResult capped = ceiling.apply(PlacementBandCalculator.overallBand(skillBands.values()), pool);
-        AssessmentResult draft = results.save(new AssessmentResult(resultId, attempt.getId(), 1,
+        AssessmentResult draft = results.save(new AssessmentResult(resultId, attempt.getId(), previous == null ? 1 : previous.resultVersion()+1,
                 AssessmentResult.DRAFT, capped.band(), null, pool, uncapped, partial));
         skillScores.saveAll(skillBands.entrySet().stream().map(entry -> new SkillScore(UUID.randomUUID(), resultId,
-                entry.getKey(), null, entry.getValue(), sourceOf(entry.getKey(), essayBands, speakingGrade),
+                entry.getKey(), null, entry.getValue(), humanSkills.contains(entry.getKey()) ? GradingSource.HUMAN : sourceOf(entry.getKey(), essayBands, speakingGrade),
                 null)).toList());
         itemResults.saveAll(graded);
-        completer.complete(attempt, draft, items, graded);
+        if (previous == null) completer.complete(attempt, draft, items, graded);
+        else completer.complete(attempt, draft, items, graded, Set.of(), previous.completedAt());
     }
 
     /**

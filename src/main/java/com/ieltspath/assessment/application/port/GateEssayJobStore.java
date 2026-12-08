@@ -44,7 +44,10 @@ public interface GateEssayJobStore {
     List<JobState> aiJobs(UUID attemptId);
 
     /** {@code status} is a grading job status; {@code band} and possibly {@code feedback} are set once COMPLETED. */
-    record JobState(UUID attemptItemId, String status, BigDecimal band, String feedback, boolean hasContent) {
+    record JobState(UUID attemptItemId, String status, BigDecimal band, String feedback, boolean hasContent, UUID submissionId) {
+        public JobState(UUID attemptItemId, String status, BigDecimal band, String feedback, boolean hasContent) {
+            this(attemptItemId, status, band, feedback, hasContent, null);
+        }
         public JobState(UUID attemptItemId, String status, BigDecimal band, String feedback) {
             this(attemptItemId, status, band, feedback, true);
         }
