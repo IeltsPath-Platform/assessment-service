@@ -8,7 +8,13 @@ import java.util.UUID;
 public record LearnerAssessmentResult(UUID id, UUID attemptId, int resultVersion, String status, Instant completedAt,
                                       double score, double maxScore, double percent, List<Item> items,
                                       List<Solution> solutions, List<SectionSolution> sectionSolutions,
-                                      Practice practice) {
+                                      Practice practice, boolean awaitingExaminer) {
+    public LearnerAssessmentResult(UUID id, UUID attemptId, int resultVersion, String status, Instant completedAt,
+                                   double score, double maxScore, double percent, List<Item> items,
+                                   List<Solution> solutions, List<SectionSolution> sectionSolutions, Practice practice) {
+        this(id, attemptId, resultVersion, status, completedAt, score, maxScore, percent, items, solutions,
+                sectionSolutions, practice, false);
+    }
     public LearnerAssessmentResult(UUID id, UUID attemptId, int resultVersion, String status, Instant completedAt,
                                    double score, double maxScore, double percent, List<Item> items,
                                    List<Solution> solutions, List<SectionSolution> sectionSolutions) {
@@ -28,7 +34,11 @@ public record LearnerAssessmentResult(UUID id, UUID attemptId, int resultVersion
     public record SectionSummary(UUID attemptSectionId, Integer partNo, String title, int questionCount,
                                  Integer timeSpentSeconds, Integer timeLimitSeconds) {}
     /** {@code correct} is null for an item that was not graded right/wrong (for example an essay). */
-    public record Item(UUID attemptItemId, UUID questionVersionId, Boolean correct) {}
+    public record Item(UUID attemptItemId, UUID questionVersionId, Boolean correct, ExaminerReview examinerReview) {
+        public Item(UUID attemptItemId, UUID questionVersionId, Boolean correct) { this(attemptItemId,questionVersionId,correct,null); }
+    }
+    public record ExaminerReview(String status, java.math.BigDecimal band,
+                                 com.fasterxml.jackson.databind.JsonNode criteria, String feedback) {}
 
     /** {@code correctAnswer} is null for an item whose answer is not an objective key. */
     public record Solution(UUID attemptItemId, UUID questionVersionId, String correctAnswer, String explanation) {}

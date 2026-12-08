@@ -13,8 +13,10 @@ public record LearnerAssessmentResultResponse(UUID id, UUID attemptId, int resul
                                               List<Item> items,
                                               @JsonInclude(JsonInclude.Include.NON_NULL) List<Solution> solutions,
                                               @JsonInclude(JsonInclude.Include.NON_NULL) List<SectionSolution> sectionSolutions,
-                                              @JsonInclude(JsonInclude.Include.NON_NULL) Practice practice) {
-    public record Item(UUID attemptItemId, UUID questionVersionId, Boolean correct) {}
+                                              @JsonInclude(JsonInclude.Include.NON_NULL) Practice practice,
+                                              boolean awaitingExaminer) {
+    public record Item(UUID attemptItemId, UUID questionVersionId, Boolean correct,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) LearnerAssessmentResult.ExaminerReview examinerReview) {}
 
     public record Solution(UUID attemptItemId, UUID questionVersionId, String correctAnswer, String explanation) {}
 
@@ -30,7 +32,7 @@ public record LearnerAssessmentResultResponse(UUID id, UUID attemptId, int resul
     public static LearnerAssessmentResultResponse from(LearnerAssessmentResult r) {
         return new LearnerAssessmentResultResponse(r.id(), r.attemptId(), r.resultVersion(), r.status(),
                 r.completedAt(), r.score(), r.maxScore(), r.percent(),
-                r.items().stream().map(i -> new Item(i.attemptItemId(), i.questionVersionId(), i.correct())).toList(),
+                r.items().stream().map(i -> new Item(i.attemptItemId(), i.questionVersionId(), i.correct(), i.examinerReview())).toList(),
                 r.solutions() == null ? null : r.solutions().stream()
                         .map(s -> new Solution(s.attemptItemId(), s.questionVersionId(), s.correctAnswer(),
                                 s.explanation()))
@@ -42,6 +44,6 @@ public record LearnerAssessmentResultResponse(UUID id, UUID attemptId, int resul
                         r.practice().startedAt(), r.practice().submittedAt(), r.practice().timeLimitSeconds(),
                         r.practice().band(), r.practice().sections().stream()
                         .map(s -> new SectionSummary(s.attemptSectionId(), s.partNo(), s.title(), s.questionCount(),
-                                s.timeSpentSeconds(), s.timeLimitSeconds())).toList()));
+                                s.timeSpentSeconds(), s.timeLimitSeconds())).toList()), r.awaitingExaminer());
     }
 }

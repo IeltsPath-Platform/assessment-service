@@ -55,7 +55,8 @@ class PlacementAttemptLimitConcurrencyTest {
         });
         var creator = new AttemptCreator(attempts, mock(AttemptSectionRepository.class), mock(AttemptItemRepository.class),
                 mock(AttemptItemKnowledgePointRepository.class), new ObjectMapper(),
-                new com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcPlacementAttemptLock(new JdbcTemplate(dataSource)), 3);
+                new com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcPlacementAttemptLock(new JdbcTemplate(dataSource)), 3,
+                mock(com.ieltspath.assessment.application.port.TestExaminerReviewStore.class));
         var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         var version = packageVersion();
         var command = new StartAssessmentAttemptCommand(learner, version.packageVersionId(), AttemptMode.STANDARD,

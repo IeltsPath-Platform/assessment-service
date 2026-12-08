@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false",
-        "app.auth.internal-jwt-issuer=urn:test:gateway", "app.outbox.relay.enabled=false"})
+        "app.auth.internal-jwt-issuer=urn:test:gateway", "app.outbox.relay.enabled=false", "assessment.test-examiner-recovery.enabled=false"})
 abstract class ExaminerIntegrationSupport {
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine");
     private static final byte[] KEY = new byte[32];
@@ -107,6 +107,7 @@ abstract class ExaminerIntegrationSupport {
     UUID courseEssay() {
         return courseEssay(true);
     }
+    /** Seeds an already submitted legacy attached-job attempt for compatibility tests of the old grading API. */
     UUID courseEssay(boolean sendEssay) {
         UUID version = UUID.randomUUID();
         var item = new ContentPackageProvider.Item(UUID.randomUUID(), 1, "Discuss public transport", List.of(),
@@ -119,7 +120,13 @@ abstract class ExaminerIntegrationSupport {
                 AttemptChannel.WEB)).id();
         if (sendEssay) submissions.execute(new CreateLearnerSubmissionCommand(learner, item(attempt), "{}", Skill.WRITING,
                 "My essay about public transport.", null, "essay-" + attempt));
-        submit.execute(new SubmitAssessmentAttemptCommand(learner, attempt));
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            jdbc.update("UPDATE assessment_attempts SET status='SUBMITTED',submitted_at=now() WHERE id=?", attempt);
+            var submitted = essayJobs.submittedEssays(List.of(item(attempt)));
+            essayJobs.enqueueAi(submitted, learner);
+            essayJobs.enqueueCourseHuman(List.of(item(attempt)), learner, submitted);
+            jdbc.update("UPDATE grading_jobs SET status='PROCESSING',processing_started_at=now() WHERE grading_mode='AI' AND submission_id IN (SELECT id FROM learner_submissions WHERE attempt_item_id=?)", item(attempt));
+        });
         return attempt;
     }
     UUID item(UUID attempt) {

@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
+import java.time.Instant;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -81,15 +83,20 @@ public class AutoGradeAttemptService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean grade(AssessmentAttempt attempt, Map<UUID, Boolean> essayPassed) {
-        List<AttemptItem> items = attemptItems.findByAttemptId(attempt.getId());
-        if (items.isEmpty()) {
+        return grade(attempt, essayPassed, Set.of(), null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean grade(AssessmentAttempt attempt, Map<UUID, Boolean> essayPassed, Set<UUID> pendingItems,
+                         Instant completedAt) {
+        List<AttemptItem> allItems = attemptItems.findByAttemptId(attempt.getId());
+        if (allItems.isEmpty()) {
             return false;
         }
+        List<AttemptItem> items = allItems.stream().filter(item -> !pendingItems.contains(item.id())).toList();
         List<AnswerSnapshot> answers = new ArrayList<>(items.size());
         for (AttemptItem item : items) {
             Optional<AnswerSnapshot> answer = AnswerSnapshot.parse(json, item.answerSnapshot());
-            if (attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.COURSE_GATE
-                    && answer.isPresent() && answer.get().gradableEssay()) return false;
             boolean essay = answer.isPresent() && essayPassed.containsKey(item.id()) && answer.get().gradableEssay();
             if (answer.isEmpty() || !essay && !answer.get().autoGradable(grader)) {
                 return false;
@@ -100,8 +107,9 @@ public class AutoGradeAttemptService {
         Map<UUID, AttemptResponse> responseByItem = responses.findByAttemptItemIds(
                         items.stream().map(AttemptItem::id).toList()).stream()
                 .collect(Collectors.toMap(AttemptResponse::attemptItemId, Function.identity()));
-        AssessmentResult draft = results.save(new AssessmentResult(UUID.randomUUID(), attempt.getId(), 1,
-                AssessmentResult.DRAFT, null, null));
+        int version = results.findLatestByAttemptId(attempt.getId()).map(result -> result.resultVersion() + 1).orElse(1);
+        AssessmentResult draft = results.save(new AssessmentResult(UUID.randomUUID(), attempt.getId(), version,
+                AssessmentResult.DRAFT, null, null, null, null, !pendingItems.isEmpty()));
         Map<UUID, Long> elapsedByItem = attemptItems.elapsedMsByItemId(items.stream().map(AttemptItem::id).toList());
         List<ItemResult> graded = new ArrayList<>(items.size());
         for (int i = 0; i < items.size(); i++) {
@@ -118,7 +126,7 @@ public class AutoGradeAttemptService {
             errors.saveAll(tags);
         }
         if (attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.OFFICIAL_PRACTICE
-                && attempt.getSkill() != null) {
+                && attempt.getSkill() != null && pendingItems.isEmpty()) {
             double rawScore = graded.stream().mapToDouble(ItemResult::score).sum();
             double maxScore = graded.stream().mapToDouble(ItemResult::maxScore).sum();
             Double band = com.ieltspath.assessment.domain.service.PracticeBandEstimator
@@ -126,7 +134,7 @@ public class AutoGradeAttemptService {
             skillScores.saveAll(List.of(new SkillScore(UUID.randomUUID(), draft.id(), attempt.getSkill(),
                     rawScore, band, GradingSource.AUTO, null)));
         }
-        completer.complete(attempt, draft, items, graded);
+        completer.complete(attempt, draft, allItems, graded, pendingItems, completedAt);
         return true;
     }
 

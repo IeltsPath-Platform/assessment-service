@@ -35,7 +35,7 @@ class GateResultAssemblerTest {
 
         assertTrue(assembler().completeIfGraded(attemptId));
 
-        verify(autoGrader).grade(attempt, java.util.Map.of(itemId, true));
+        verify(autoGrader).grade(attempt, java.util.Map.of(itemId, true), java.util.Set.of(), null);
     }
 
     @Test
@@ -44,7 +44,7 @@ class GateResultAssemblerTest {
 
         assembler().completeIfGraded(attemptId);
 
-        verify(autoGrader).grade(attempt, java.util.Map.of(itemId, false));
+        verify(autoGrader).grade(attempt, java.util.Map.of(itemId, false), java.util.Set.of(), null);
     }
 
     @Test
@@ -52,6 +52,8 @@ class GateResultAssemblerTest {
         when(attempts.findById(attemptId)).thenReturn(Optional.of(attempt));
         when(results.findLatestForUpdateByAttemptId(attemptId)).thenReturn(Optional.empty());
         when(jobs.aiJobs(attemptId)).thenReturn(List.of(new GateEssayJobStore.JobState(itemId, "PROCESSING", null)));
+        when(items.findByAttemptId(attemptId)).thenReturn(List.of(new AttemptItem(itemId, UUID.randomUUID(),
+                UUID.randomUUID(), 0, "{}", "{\"answerSpec\":{\"type\":\"ESSAY\",\"passBand\":5.5},\"maxScore\":1}", null)));
 
         assertFalse(assembler().completeIfGraded(attemptId));
 
@@ -66,12 +68,13 @@ class GateResultAssemblerTest {
         when(items.findByAttemptId(attemptId)).thenReturn(List.of(new AttemptItem(itemId, UUID.randomUUID(),
                 UUID.randomUUID(), 0, "{\"stem\":\"Write an essay\"}",
                 "{\"answerSpec\":{\"type\":\"ESSAY\",\"passBand\":5.5},\"maxScore\":1}", null)));
-        when(autoGrader.grade(attempt, java.util.Map.of(itemId, band.compareTo(new BigDecimal("5.5")) >= 0)))
+        when(autoGrader.grade(attempt, java.util.Map.of(itemId, band.compareTo(new BigDecimal("5.5")) >= 0), java.util.Set.of(), null))
                 .thenReturn(true);
     }
 
     private GateResultAssembler assembler() {
-        return new GateResultAssembler(attempts, results, items, jobs, autoGrader, new ObjectMapper());
+        return new GateResultAssembler(attempts, results, items, jobs, autoGrader, new ObjectMapper(),
+                mock(com.ieltspath.assessment.application.port.TestExaminerReviewStore.class));
     }
 
     private AssessmentAttempt attempt() {

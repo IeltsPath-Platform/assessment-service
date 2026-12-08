@@ -68,10 +68,11 @@ public class JdbcPracticeAttemptReader implements PracticeAttemptReader {
                 FROM assessment_attempts a
                 LEFT JOIN attempt_sections s ON s.attempt_id = a.id
                 LEFT JOIN LATERAL (
-                    SELECT CASE WHEN SUM(ir.max_score) > 0
+                    SELECT CASE WHEN bool_or(r.partial) OR SUM(ir.max_score) IS NULL THEN NULL
+                                WHEN SUM(ir.max_score) > 0
                                 THEN ROUND(100.0 * SUM(ir.score) / SUM(ir.max_score), 2) ELSE 0 END AS percent
                     FROM assessment_results r
-                    JOIN item_results ir ON ir.result_id = r.id
+                    LEFT JOIN item_results ir ON ir.result_id = r.id
                     WHERE r.attempt_id = a.id AND r.status = 'COMPLETED'
                       AND r.result_version = (SELECT MAX(r2.result_version) FROM assessment_results r2
                                               WHERE r2.attempt_id = a.id AND r2.status = 'COMPLETED')

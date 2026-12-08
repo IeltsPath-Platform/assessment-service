@@ -32,6 +32,7 @@ class EnqueueGateEssayGradingServiceTest {
     @Mock GateEssayJobStore jobs;
     @Mock AutoGradeAttemptService autoGrader;
     @Mock PlacementGradingService placementGrading;
+    @Mock com.ieltspath.assessment.application.service.SystemExaminerReviews systemReviews;
 
     private final ObjectMapper json = new ObjectMapper();
     private final UUID userId = UUID.randomUUID();
@@ -91,7 +92,9 @@ class EnqueueGateEssayGradingServiceTest {
     }
 
     private EnqueueGateEssayGradingService service() {
-        return new EnqueueGateEssayGradingService(items, jobs, autoGrader, placementGrading, json);
+        lenient().when(systemReviews.hasContent(any())).thenReturn(true);
+        return new EnqueueGateEssayGradingService(items, jobs, autoGrader, placementGrading, json, systemReviews,
+                mock(GateResultAssembler.class));
     }
 
     @Test

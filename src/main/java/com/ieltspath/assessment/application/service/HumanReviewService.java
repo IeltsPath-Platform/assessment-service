@@ -47,12 +47,15 @@ public class HumanReviewService {
     private final GradingCompletedAnnouncer completedAnnouncer;
     private final HumanReviewCompletedAnnouncer learningAnnouncer;
     private final MockExaminerResultService mockResults;
+    private final TestExaminerResultService testResults;
 
     public HumanReviewService(HumanReviewStore store, ObjectMapper json, ErrorTypeCatalog errorTypes,
                               ExaminerAssignmentService assignments, GradingRequestAnnouncer announcer,
                               GradingCompletedAnnouncer completedAnnouncer,
-                              HumanReviewCompletedAnnouncer learningAnnouncer, MockExaminerResultService mockResults) {
+                              HumanReviewCompletedAnnouncer learningAnnouncer, MockExaminerResultService mockResults,
+                              TestExaminerResultService testResults) {
         this.mockResults = mockResults;
+        this.testResults = testResults;
         this.store = store;
         this.json = json;
         this.errorTypes = errorTypes;
@@ -195,6 +198,7 @@ public class HumanReviewService {
                 .ifPresent(done -> {
                     Instant now = Instant.now();
                     completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
+                    if (testResults.onReviewFinished(done.reviewSubmissionId())) return;
                     // A mock exam's review changes the exam's result here; Learning has no essay of its own for it.
                     if (mockResults.onReviewFinished(done.reviewSubmissionId())) return;
                     // Learning decides what the grade counts for: a Writing review of a lesson or Practice essay, or a Speaking

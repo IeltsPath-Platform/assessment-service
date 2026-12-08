@@ -73,6 +73,24 @@ class JdbcPracticeAttemptReaderTest {
         assertEquals(AttemptScope.FULL, history.items().getFirst().scope());
     }
 
+    @Test
+    void partialPracticeHistoryHasNoPercentageEvenWhenSomeItemsAreGraded() {
+        var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        Flyway.configure().dataSource(dataSource).load().migrate();
+        var jdbc = new JdbcTemplate(dataSource);
+        var reader = new JdbcPracticeAttemptReader(new NamedParameterJdbcTemplate(dataSource));
+        UUID learner = UUID.randomUUID();
+        UUID attempt = insertAttempt(jdbc, learner, UUID.randomUUID(), UUID.randomUUID(), "FULL", "SUBMITTED", Instant.now());
+        UUID item = insertSectionAndItem(jdbc, attempt, 1);
+        UUID emptyResult = UUID.randomUUID();
+        jdbc.update("INSERT INTO assessment_results(id,attempt_id,result_version,status,partial) VALUES (?,?,1,'COMPLETED',TRUE)", emptyResult, attempt);
+        org.junit.jupiter.api.Assertions.assertNull(reader.findHistory(learner, null, 0, 10).items().getFirst().percent());
+        jdbc.update("INSERT INTO item_results(id,result_id,attempt_item_id,score,max_score,is_correct,feedback_snapshot) VALUES (?,?,?,1,1,TRUE,'{}')", UUID.randomUUID(), emptyResult, item);
+        org.junit.jupiter.api.Assertions.assertNull(reader.findHistory(learner, null, 0, 10).items().getFirst().percent());
+        insertCompletedResult(jdbc, attempt, item, 2, 1, 1, "COMPLETED");
+        assertEquals(100.0, reader.findHistory(learner, null, 0, 10).items().getFirst().percent());
+    }
+
     private static UUID insertAttempt(JdbcTemplate jdbc, UUID userId, UUID packageId, UUID versionId, String scope,
                                       String status, Instant submittedAt) {
         UUID id = UUID.randomUUID();

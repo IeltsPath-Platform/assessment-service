@@ -19,7 +19,7 @@ class DropGradingPointCostsMigrationTest {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine");
 
     private static final Set<String> DROPPED = Set.of("grading_point_costs");
-    private static final Set<String> KEPT = Set.of("assessment_attempts", "assessment_results", "mock_examiner_reviews", "mock_examiner_credit_intents", "mock_examiner_credit_work", "grading_jobs", "learner_submissions", "outbox_events", "deleted_users", "user_deletion_jobs", "flyway_schema_history");
+    private static final Set<String> KEPT = Set.of("assessment_attempts", "assessment_results", "test_examiner_reviews", "mock_examiner_reviews", "mock_examiner_credit_intents", "mock_examiner_credit_work", "grading_jobs", "learner_submissions", "outbox_events", "deleted_users", "user_deletion_jobs", "flyway_schema_history");
 
     @Test
     void removesTheUnusedTablesAndKeepsTheRest() throws Exception {
@@ -38,6 +38,6 @@ class DropGradingPointCostsMigrationTest {
             assertTrue(!tables.contains(dropped), dropped + " must be gone");
         }
         assertTrue(tables.containsAll(KEPT), "tables that are still in use must remain");
-        assertEquals(35, tables.size()); // 34 tables plus flyway_schema_history
+        assertEquals(36, tables.size()); // 35 tables plus flyway_schema_history
     }
 }

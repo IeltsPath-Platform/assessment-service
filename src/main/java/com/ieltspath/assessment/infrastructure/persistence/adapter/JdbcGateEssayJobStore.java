@@ -183,7 +183,8 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
     @Override
     public List<JobState> aiJobs(UUID attemptId) {
         return jdbc.query("""
-                SELECT ai.id AS attempt_item_id, gj.status, gj.llm_band, gj.llm_feedback::text AS llm_feedback
+                SELECT ai.id AS attempt_item_id, gj.status, gj.llm_band, gj.llm_feedback::text AS llm_feedback,
+                       ls.text_payload
                 FROM grading_jobs gj
                 JOIN learner_submissions ls ON ls.id = gj.submission_id
                 JOIN attempt_items ai ON ai.id = ls.attempt_item_id
@@ -192,6 +193,6 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
                 ORDER BY ai.id
                 """, Map.of("attemptId", attemptId), (rs, rowNum) -> new JobState(
                 rs.getObject("attempt_item_id", UUID.class), rs.getString("status"), rs.getBigDecimal("llm_band"),
-                rs.getString("llm_feedback")));
+                rs.getString("llm_feedback"), rs.getString("text_payload") != null && !rs.getString("text_payload").isBlank()));
     }
 }

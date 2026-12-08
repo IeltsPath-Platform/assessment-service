@@ -47,12 +47,13 @@ public class GetAssessmentResultUseCase {
     private final AttemptSectionRepository sections;
     private final SkillScoreRepository skillScores;
     private final ObjectMapper json;
+    private final com.ieltspath.assessment.application.port.TestExaminerReviewStore testReviews;
     private final AnswerSpecGrader grader = new AnswerSpecGrader();
 
     public GetAssessmentResultUseCase(AssessmentAttemptRepository attempts, AssessmentResultRepository results,
                                       AttemptItemRepository attemptItems, ItemResultRepository itemResults,
                                       AttemptSectionRepository sections, SkillScoreRepository skillScores,
-                                      ObjectMapper json) {
+                                      ObjectMapper json, com.ieltspath.assessment.application.port.TestExaminerReviewStore testReviews) {
         this.attempts = attempts;
         this.results = results;
         this.attemptItems = attemptItems;
@@ -60,14 +61,21 @@ public class GetAssessmentResultUseCase {
         this.sections = sections;
         this.skillScores = skillScores;
         this.json = json;
+        this.testReviews = testReviews;
     }
 
     @Transactional(readOnly = true)
     public LearnerAssessmentResult execute(UUID userId, UUID attemptId) {
         var attempt = attempts.findByIdAndUserId(attemptId, userId)
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài thi. Vui lòng kiểm tra lại."));
-        var result = results.findLatestCompletedByAttemptId(attemptId)
-                .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy kết quả bài thi."));
+        var reviews = testReviews.forAttempt(attemptId);
+        boolean awaiting = reviews.stream().anyMatch(review -> !review.done());
+        var result = results.findLatestCompletedByAttemptId(attemptId).orElseThrow(() -> {
+            if (awaiting) return new com.ieltspath.assessment.domain.exception.PendingTestGradingException(
+                    com.ieltspath.assessment.domain.exception.PendingTestGradingException.Reason.RESULT_PENDING_EXAMINER);
+            return new AssessmentNotFoundException("Không tìm thấy kết quả bài thi.");
+        });
+        var reviewsByItem = reviews.stream().collect(Collectors.toMap(review -> review.itemId(), Function.identity()));
         List<AttemptItem> items = attemptItems.findByAttemptId(attemptId);
         Map<UUID, ItemResult> gradedByItem = itemResults.findByResultId(result.id()).stream()
                 .collect(Collectors.toMap(ItemResult::attemptItemId, Function.identity()));
@@ -81,19 +89,22 @@ public class GetAssessmentResultUseCase {
                 score = score.add(decimal(graded.score()));
                 maxScore = maxScore.add(decimal(graded.maxScore()));
             }
+            var review = reviewsByItem.get(item.id());
+            var feedback = review == null ? null : new LearnerAssessmentResult.ExaminerReview(review.status(),
+                    review.done() ? review.band() : null, review.done() ? review.criteria() : null, review.done() ? review.feedback() : null);
             itemViews.add(new LearnerAssessmentResult.Item(item.id(), item.questionVersionId(),
-                    graded == null ? null : graded.correct()));
+                    graded == null ? null : graded.correct(), feedback));
         }
         double percent = maxScore.signum() == 0 ? 0.0
                 : score.multiply(BigDecimal.valueOf(100)).divide(maxScore, 2, RoundingMode.HALF_UP).doubleValue();
 
-        boolean showSolutions = percent >= SOLUTIONS_PERCENT
+        boolean showSolutions = !awaiting && percent >= SOLUTIONS_PERCENT
                 || attempt.getAttemptType() == com.ieltspath.assessment.domain.vo.AttemptType.OFFICIAL_PRACTICE;
         return new LearnerAssessmentResult(result.id(), result.attemptId(), result.resultVersion(), result.status(),
                 result.completedAt(), score.doubleValue(), maxScore.doubleValue(), percent, itemViews,
                 showSolutions ? solutions(items) : null,
                 showSolutions ? sectionSolutions(attemptId) : null,
-                practice(attempt, result.id(), items));
+                practice(attempt, result.id(), items), awaiting);
     }
 
     /** Only a practice test result carries timing and band; every other attempt keeps its former shape. */

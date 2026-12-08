@@ -15,6 +15,25 @@ public class JdbcEssayGradeComparisonStore implements EssayGradeComparisonStore 
     private final NamedParameterJdbcTemplate jdbc;
     public JdbcEssayGradeComparisonStore(NamedParameterJdbcTemplate jdbc) { this.jdbc=jdbc; }
     @Override @Transactional(propagation=Propagation.MANDATORY)
+    public void recordStandaloneExaminer(UUID submissionId, java.math.BigDecimal band,
+                                         com.fasterxml.jackson.databind.JsonNode criteria, java.util.List<String> codes,
+                                         UUID examinerId) {
+        jdbc.update("""
+                INSERT INTO essay_grade_comparisons(submission_id,attempt_type,task,examiner_band,
+                    examiner_criteria,examiner_error_codes,examiner_id,examiner_graded_at)
+                SELECT l.id,a.attempt_type,COALESCE(i.answer_snapshot->'answerSpec'->>'task','TASK_2'),
+                    :band,CAST(:criteria AS jsonb),:codes,:examiner,CURRENT_TIMESTAMP
+                FROM learner_submissions l JOIN attempt_items i ON i.id=l.attempt_item_id
+                JOIN attempt_sections s ON s.id=i.attempt_section_id JOIN assessment_attempts a ON a.id=s.attempt_id
+                WHERE l.id=:submission
+                ON CONFLICT(submission_id) DO UPDATE SET examiner_band=EXCLUDED.examiner_band,
+                    examiner_criteria=EXCLUDED.examiner_criteria,examiner_error_codes=EXCLUDED.examiner_error_codes,
+                    examiner_id=EXCLUDED.examiner_id,examiner_graded_at=EXCLUDED.examiner_graded_at
+                """, new MapSqlParameterSource("submission",submissionId).addValue("band",band)
+                .addValue("criteria",criteria==null ? "[]" : criteria.toString())
+                .addValue("codes",codes.toArray(String[]::new),java.sql.Types.ARRAY).addValue("examiner",examinerId));
+    }
+    @Override @Transactional(propagation=Propagation.MANDATORY)
     public void recordExaminer(UUID attempt,UUID result,UUID examiner,Collection<UUID> assignedSubmissions) {
         String source = assignedSubmissions.isEmpty()
                 ? " AND EXISTS(SELECT 1 FROM grading_jobs j WHERE j.submission_id=l.id AND j.idempotency_key='gate-essay:'||i.id||':ai')"

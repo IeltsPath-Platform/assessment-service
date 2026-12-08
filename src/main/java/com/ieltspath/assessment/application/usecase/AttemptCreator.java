@@ -41,11 +41,13 @@ public class AttemptCreator {
     private final ObjectMapper json;
     private final PlacementAttemptLock placementLock;
     private final int placementLimit;
+    private final com.ieltspath.assessment.application.port.TestExaminerReviewStore testReviews;
 
     public AttemptCreator(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
                           AttemptItemRepository items, AttemptItemKnowledgePointRepository knowledgeSnapshot,
                           ObjectMapper json, PlacementAttemptLock placementLock,
-                          @org.springframework.beans.factory.annotation.Value("${assessment.placement.limit-per-24h:3}") int placementLimit) {
+                          @org.springframework.beans.factory.annotation.Value("${assessment.placement.limit-per-24h:3}") int placementLimit,
+                          com.ieltspath.assessment.application.port.TestExaminerReviewStore testReviews) {
         this.attempts = attempts;
         this.sections = sections;
         this.items = items;
@@ -53,6 +55,7 @@ public class AttemptCreator {
         this.json = json;
         this.placementLock = placementLock;
         this.placementLimit = placementLimit;
+        this.testReviews = testReviews;
     }
 
     /** MVP packages define no time limit, so {@code expiresAt} is always null; the client never sets it. */
@@ -87,6 +90,10 @@ public class AttemptCreator {
             placementLock.lockStartsOf(command.userId());
             long count = attempts.countPlacementAttemptsSince(command.userId(), Instant.now().minusSeconds(86400));
             if (count >= placementLimit) throw new com.ieltspath.assessment.domain.exception.PlacementLimitReachedException();
+        }
+        if (type == AttemptType.COURSE_GATE && testReviews.hasPendingCourseTest(command.userId(), command.packageVersionId())) {
+            throw new com.ieltspath.assessment.domain.exception.PendingTestGradingException(
+                    com.ieltspath.assessment.domain.exception.PendingTestGradingException.Reason.COURSE_TEST_PENDING);
         }
         var attempt = AssessmentAttempt.start(command.userId(), command.packageVersionId(), packageVersion.packageId(),
                 type, command.mode(), command.channel(), expiresAt, scope, skill, placementPool);

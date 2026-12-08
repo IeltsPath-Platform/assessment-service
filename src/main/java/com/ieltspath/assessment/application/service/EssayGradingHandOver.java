@@ -2,7 +2,6 @@ package com.ieltspath.assessment.application.service;
 
 import com.ieltspath.assessment.application.port.EssayGradingStore.Ungraded;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
-import com.ieltspath.assessment.application.usecase.EnqueueGateEssayGradingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -29,13 +28,15 @@ public class EssayGradingHandOver {
 
     private final GateEssayJobStore jobs;
     private final AttemptGradingRouter router;
+    private final SystemExaminerReviews systemReviews;
     private final TransactionTemplate afterCommit;
     private final Clock clock = Clock.systemUTC();
 
     public EssayGradingHandOver(GateEssayJobStore jobs, AttemptGradingRouter router,
-                                PlatformTransactionManager transactionManager) {
+                                PlatformTransactionManager transactionManager, SystemExaminerReviews systemReviews) {
         this.jobs = jobs;
         this.router = router;
+        this.systemReviews = systemReviews;
         this.afterCommit = new TransactionTemplate(transactionManager);
         this.afterCommit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -51,8 +52,10 @@ public class EssayGradingHandOver {
         }
         log.warn("Essay grading moved to an examiner: jobId={}, code={}", ungraded.jobId(), ungraded.code());
         jobs.fail(ungraded.jobId(), clock.instant());
-        jobs.enqueueHuman(ungraded.submissionId(), ungraded.userId(),
-                EnqueueGateEssayGradingService.humanKey(ungraded.attemptItemId()), reason(ungraded.code()));
+        if (!systemReviews.coursePolicy(ungraded.submissionId())) {
+            systemReviews.essay(ungraded.submissionId(), reason(ungraded.code()));
+            router.completeIfGraded(ungraded.attemptId());
+        }
     }
 
     /** The reason an examiner sees on the job. */

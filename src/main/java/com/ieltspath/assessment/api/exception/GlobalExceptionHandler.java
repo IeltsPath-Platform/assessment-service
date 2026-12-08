@@ -136,6 +136,12 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, e.getMessage(), r.getRequestURI(), null);
     }
 
+    @ExceptionHandler(PendingTestGradingException.class)
+    public ResponseEntity<ErrorResponse> pendingTest(PendingTestGradingException e, HttpServletRequest r) {
+        return build(e.reason() == PendingTestGradingException.Reason.COURSE_TEST_PENDING ? HttpStatus.CONFLICT : HttpStatus.NOT_FOUND,
+                e.getMessage(), r.getRequestURI(), Map.of("code", e.reason().name()));
+    }
+
     @ExceptionHandler({InvalidAssessmentStateException.class, IllegalArgumentException.class,
             org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
             org.springframework.web.method.annotation.HandlerMethodValidationException.class,

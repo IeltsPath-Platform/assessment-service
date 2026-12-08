@@ -110,7 +110,7 @@ class GateEssayGradingIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"COURSE_TEST", "PRACTICE_TEST"})
-    void providerFailureCreatesHumanFallbackWithoutCompletingTheGate(String packageType) {
+    void providerFailureCreatesSharedReviewAndOnlyPracticeGetsPartialResult(String packageType) {
         UUID attemptId = startAttempt(packageType);
         UUID itemId = itemId(attemptId);
         createSubmission.execute(new CreateLearnerSubmissionCommand(userId, itemId, "{}", Skill.WRITING,
@@ -121,20 +121,11 @@ class GateEssayGradingIntegrationTest {
         assertEquals("COURSE_TEST".equals(packageType) ? "COURSE_GATE_POLICY" : "LLM_FAILED", humanReason(itemId));
 
         assertEquals(1, count("SELECT count(*) FROM grading_jobs WHERE submission_id IN " +
-                "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?) AND grading_mode = 'AI' AND status = 'FAILED'",
-                itemId));
-        assertEquals(1, count("SELECT count(*) FROM grading_jobs WHERE submission_id IN " +
-                "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?) AND grading_mode = 'HUMAN' AND status = 'QUEUED'",
-                itemId));
-        assertEquals(1, count("SELECT count(*) FROM human_reviews hr JOIN grading_jobs gj ON gj.id = hr.grading_job_id " +
-                "WHERE gj.submission_id IN (SELECT id FROM learner_submissions WHERE attempt_item_id = ?) AND hr.status = 'QUEUED'",
-                itemId));
-        assertEquals(0, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ?", attemptId));
-        assertEquals(0, count("""
-                SELECT count(*) FROM outbox_events o
-                WHERE o.event_type = 'AssessmentCompleted.v2'
-                  AND o.aggregate_id IN (SELECT id::text FROM assessment_results WHERE attempt_id = ?)
-                """, attemptId));
+                "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?) AND grading_mode = 'AI' AND status = 'FAILED'", itemId));
+        assertEquals(1, count("SELECT count(*) FROM test_examiner_reviews t JOIN grading_jobs j ON j.human_review_submission_id=t.review_submission_id WHERE t.attempt_item_id=? AND j.status='QUEUED'", itemId));
+        int expected = "COURSE_TEST".equals(packageType) ? 0 : 1;
+        assertEquals(expected, count("SELECT count(*) FROM assessment_results WHERE attempt_id=? AND partial=TRUE", attemptId));
+        assertEquals(expected, count("SELECT count(*) FROM outbox_events WHERE event_type='AssessmentCompleted.v2' AND aggregate_id IN (SELECT id::text FROM assessment_results WHERE attempt_id=?)", attemptId));
     }
 
     @Test
@@ -149,7 +140,7 @@ class GateEssayGradingIntegrationTest {
 
         assertEquals("LLM_QUOTA", humanReason(itemId));
         assertEquals("FAILED", aiStatus(itemId));
-        assertEquals(0, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ?", attemptId));
+        assertEquals(1, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ? AND partial=TRUE", attemptId));
     }
 
     @Test
@@ -184,7 +175,7 @@ class GateEssayGradingIntegrationTest {
                 new EssayGradingCompletedV1.Item(itemId, EssayGradingCompletedV1.GRADED, new BigDecimal("6.0"), "Late",
                         List.of(), List.of(), "WT2@1+tplv3", null))));
         assertEquals("FAILED", aiStatus(itemId));
-        assertEquals(0, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ?", attemptId));
+        assertEquals(1, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ? AND partial=TRUE", attemptId));
     }
 
     @Test
@@ -230,8 +221,7 @@ class GateEssayGradingIntegrationTest {
     }
 
     private String humanReason(UUID itemId) {
-        return jdbc.queryForObject("SELECT reason FROM grading_jobs WHERE grading_mode = 'HUMAN' AND submission_id IN " +
-                "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?)", String.class, itemId);
+        return jdbc.queryForObject("SELECT j.reason FROM test_examiner_reviews t JOIN grading_jobs j ON j.human_review_submission_id=t.review_submission_id WHERE t.attempt_item_id=?", String.class, itemId);
     }
 
     private UUID startAttempt(String packageType) {

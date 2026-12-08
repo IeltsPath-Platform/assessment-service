@@ -21,7 +21,7 @@ import java.util.UUID;
 
 /**
  * Placement uses its existing grader. Topic and practice essays get free asynchronous LLM jobs;
- * course essays also enter the blind human queue, including explicit blank answers for omissions.
+ * course essays with content also enter the shared examiner queue; omissions earn zero immediately.
  * Objective-only attempts retain deterministic grading.
  */
 @Service
@@ -34,16 +34,22 @@ public class EnqueueGateEssayGradingService {
     private final AutoGradeAttemptService autoGrader;
     private final PlacementGradingService placementGrading;
     private final ObjectMapper json;
+    private final com.ieltspath.assessment.application.service.SystemExaminerReviews systemReviews;
+    private final GateResultAssembler assembler;
     private final AnswerSpecGrader grader = new AnswerSpecGrader();
 
     public EnqueueGateEssayGradingService(AttemptItemRepository attemptItems, GateEssayJobStore jobs,
                                           AutoGradeAttemptService autoGrader,
-                                          PlacementGradingService placementGrading, ObjectMapper json) {
+                                          PlacementGradingService placementGrading, ObjectMapper json,
+                                          com.ieltspath.assessment.application.service.SystemExaminerReviews systemReviews,
+                                          GateResultAssembler assembler) {
         this.attemptItems = attemptItems;
         this.jobs = jobs;
         this.autoGrader = autoGrader;
         this.placementGrading = placementGrading;
         this.json = json;
+        this.systemReviews = systemReviews;
+        this.assembler = assembler;
     }
 
     private com.ieltspath.assessment.application.service.EssayGradingDelegation essayGrading;
@@ -89,12 +95,14 @@ public class EnqueueGateEssayGradingService {
             autoGrader.gradeIfObjective(attempt);
             return;
         }
-        Map<UUID, UUID> submitted = jobs.submittedEssays(essays);
+        Map<UUID, UUID> submitted = new HashMap<>(jobs.submittedEssays(essays));
+        submitted.entrySet().removeIf(entry -> !systemReviews.hasContent(entry.getValue()));
         if (attempt.getAttemptType() == AttemptType.COURSE_GATE) {
             jobs.enqueueAi(submitted, attempt.getUserId());
-            jobs.enqueueCourseHuman(essays, attempt.getUserId(), submitted);
+            submitted.values().forEach(submission -> systemReviews.essay(submission, "COURSE_GATE_POLICY"));
             // The AI grade of a course test is only a preview for the examiner, who sets the final band.
             delegate(attempt);
+            assembler.completeIfGraded(attempt.getId());
             return;
         }
         if (submitted.isEmpty()) {

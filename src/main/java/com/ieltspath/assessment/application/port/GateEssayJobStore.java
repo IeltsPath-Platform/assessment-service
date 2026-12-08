@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Grading jobs for the essays of topic and course tests. An AI job is keyed {@code gate-essay:{attemptItemId}:ai} and
- * the human job that replaces a failed one {@code gate-essay:{attemptItemId}:human}, so retries never duplicate them.
+ * AI jobs and retained legacy attached examiner jobs for test essays. AI jobs use {@code gate-essay:{attemptItemId}:ai};
+ * legacy human jobs use {@code gate-essay:{attemptItemId}:human}. New fallback reviews use {@link TestExaminerReviewStore}.
  */
 public interface GateEssayJobStore {
     /** The newest SUBMITTED text submission of each attempt item that has one. */
@@ -44,9 +44,13 @@ public interface GateEssayJobStore {
     List<JobState> aiJobs(UUID attemptId);
 
     /** {@code status} is a grading job status; {@code band} and possibly {@code feedback} are set once COMPLETED. */
-    record JobState(UUID attemptItemId, String status, BigDecimal band, String feedback) {
+    record JobState(UUID attemptItemId, String status, BigDecimal band, String feedback, boolean hasContent) {
+        public JobState(UUID attemptItemId, String status, BigDecimal band, String feedback) {
+            this(attemptItemId, status, band, feedback, true);
+        }
+
         public JobState(UUID attemptItemId, String status, BigDecimal band) {
-            this(attemptItemId, status, band, null);
+            this(attemptItemId, status, band, null, true);
         }
     }
 }
