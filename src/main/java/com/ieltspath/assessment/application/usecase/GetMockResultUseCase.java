@@ -57,10 +57,13 @@ public class GetMockResultUseCase {
         skills.sort(Comparator.comparingInt(band -> band.skill().ordinal()));
         return new PlacementResult(attempt.getId(), result.overallBand(), result.completedAt(), skills,
                 report.sections(attempt.getId(), result.id()), null, null, false, result.partial(),
-                speakingFeedback(attempt.getId()));
+                speakingFeedback(attempt.getId()), report.pendingExaminerSkills(attempt.getId()).stream()
+                        .filter(skill -> skills.stream().noneMatch(band -> band.skill() == skill)).toList(), result.refundable());
     }
 
     private PlacementResult.SpeakingFeedback speakingFeedback(UUID attemptId) {
+        var teacher = report.examinerSpeaking(attemptId);
+        if (teacher != null) return teacher;
         var grade = speakingGrades.find(attemptId).orElse(null);
         if (grade == null || !"GRADED".equals(grade.status()) || grade.feedback() == null) return null;
         try {

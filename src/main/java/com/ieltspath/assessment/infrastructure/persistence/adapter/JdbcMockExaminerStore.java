@@ -47,14 +47,15 @@ public class JdbcMockExaminerStore implements MockExaminerStore {
                 VALUES (:review, :attempt, :skill, :item, :credit)
                 ON CONFLICT (review_submission_id) DO NOTHING
                 """, new MapSqlParameterSource("review", reviewSubmissionId).addValue("attempt", attemptId)
-                .addValue("skill", skill).addValue("item", attemptItemId, Types.OTHER).addValue("credit", creditKey));
+                .addValue("skill", skill).addValue("item", attemptItemId, Types.OTHER).addValue("credit", creditKey, Types.OTHER));
     }
 
     @Override
     public List<Review> reviews(UUID attemptId) {
         return jdbc.query("""
                 SELECT m.review_submission_id, j.id AS job_id, m.attempt_item_id, m.skill, h.task, m.credit_key,
-                       j.status, j.requested_examiner_id, h.band, h.feedback, j.requested_at, j.examiner_changes
+                       j.status, COALESCE(j.assigned_examiner_id,j.requested_examiner_id) AS examiner_id,
+                       h.band, h.feedback, h.criteria::text, j.requested_at, j.examiner_changes
                 FROM mock_examiner_reviews m
                 JOIN human_review_submissions h ON h.id = m.review_submission_id
                 JOIN grading_jobs j ON j.human_review_submission_id = h.id
@@ -64,9 +65,9 @@ public class JdbcMockExaminerStore implements MockExaminerStore {
                 row.getObject("review_submission_id", UUID.class), row.getObject("job_id", UUID.class),
                 row.getObject("attempt_item_id", UUID.class), row.getString("skill"), row.getString("task"),
                 row.getObject("credit_key", UUID.class), row.getString("status"),
-                row.getObject("requested_examiner_id", UUID.class), row.getBigDecimal("band"), row.getString("feedback"),
+                row.getObject("examiner_id", UUID.class), row.getBigDecimal("band"), row.getString("feedback"),
                 row.getTimestamp("requested_at") == null ? null : row.getTimestamp("requested_at").toInstant(),
-                row.getInt("examiner_changes")));
+                row.getInt("examiner_changes"), row.getString("criteria")));
     }
 
     @Override

@@ -35,4 +35,6 @@ public class AssessmentResultJpaEntity {
     private BigDecimal uncappedBand;
     @Column(nullable = false)
     private boolean partial;
+    @Column(nullable = false)
+    private boolean refundable;
 }

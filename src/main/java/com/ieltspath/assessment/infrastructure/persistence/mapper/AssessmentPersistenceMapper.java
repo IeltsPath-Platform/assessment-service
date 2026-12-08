@@ -42,7 +42,7 @@ public class AssessmentPersistenceMapper {
     public AssessmentResult toDomain(AssessmentResultJpaEntity e) {
         return new AssessmentResult(e.getId(), e.getAttemptId(), e.getResultVersion(), e.getStatus(),
                 toDouble(e.getOverallBand()), e.getCompletedAt(), e.getPlacementPool(), toDouble(e.getUncappedBand()),
-                e.isPartial());
+                e.isPartial(), e.isRefundable());
     }
     public AssessmentResultJpaEntity toEntity(AssessmentResult d) {
         var e = new AssessmentResultJpaEntity();
@@ -55,6 +55,7 @@ public class AssessmentPersistenceMapper {
         e.setPlacementPool(d.placementPool());
         e.setUncappedBand(toBigDecimal(d.uncappedBand()));
         e.setPartial(d.partial());
+        e.setRefundable(d.refundable());
         return e;
     }
     public LearnerSubmission toDomain(LearnerSubmissionJpaEntity e) { return new LearnerSubmission(e.getId(), e.getUserId(), e.getAttemptItemId(), e.getPromptSnapshot(), e.getSkill(), e.getTextPayload(), e.getAudioReference(), e.getStatus(), e.getSubmissionKey(), e.getSubmittedAt()); }

@@ -77,6 +77,7 @@ public class MockExaminerResultService {
     public void onJobsClosed(List<UUID> jobIds) {
         store.targetsOfJobs(jobIds).forEach(mock -> {
             store.reviews(mock.attemptId()).stream().filter(review -> "CANCELLED".equals(review.jobStatus()))
+                    .filter(review -> review.creditKey() != null)
                     .forEach(review -> creditIntents.refundPending(review.creditKey()));
             apply(mock.attemptId(), Skill.valueOf(mock.skill()));
         });
@@ -106,7 +107,7 @@ public class MockExaminerResultService {
         Double overall = complete ? PlacementBandCalculator.overallBand(bands.values()) : null;
 
         AssessmentResult draft = results.save(new AssessmentResult(UUID.randomUUID(), attemptId,
-                previous.resultVersion() + 1, AssessmentResult.DRAFT, overall, null, null, null, !complete));
+                previous.resultVersion() + 1, AssessmentResult.DRAFT, overall, null, null, null, !complete, previous.refundable()));
         List<SkillScore> copied = new ArrayList<>();
         for (SkillScore score : scores) {
             if (score.skill() == skill) continue;

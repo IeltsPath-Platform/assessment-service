@@ -150,6 +150,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, e.getMessage(), r.getRequestURI(), null);
     }
 
+    @ExceptionHandler(PendingMockExaminerException.class)
+    public ResponseEntity<ErrorResponse> pendingMockExaminer(PendingMockExaminerException e, HttpServletRequest r) {
+        return build(HttpStatus.CONFLICT, e.getMessage(), r.getRequestURI(), null);
+    }
+
     /** A body that is not valid JSON, or has a value of the wrong kind (an unknown category, say): the sender's mistake, not ours. */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadable(org.springframework.http.converter.HttpMessageNotReadableException e,

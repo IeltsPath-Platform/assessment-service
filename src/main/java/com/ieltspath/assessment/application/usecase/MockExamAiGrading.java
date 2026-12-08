@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
+import com.ieltspath.assessment.application.port.MockExaminerStore;
 import com.ieltspath.assessment.application.service.EssayGradingDelegation;
+import com.ieltspath.assessment.application.service.SystemExaminerReviews;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
@@ -51,8 +53,8 @@ import java.util.stream.Collectors;
  * adds the two skills to the draft result {@link MockExamGradingService} began, sets the overall band and completes it.
  *
  * <p>A part left empty is band 0 without an AI call. A part that was handed in but could not be graded leaves its skill
- * without a band: the result then has no overall band and is marked partial, so Learning gives the fee back and the
- * attempt no longer counts toward the 24-hour limit. The essays and recordings are not judged right or wrong, so the
+ * without a band and is sent to an examiner. Only a missing skill that cannot be sent refunds the fee and releases the
+ * attempt's 24-hour slot. The essays and recordings are not judged right or wrong, so the
  * exam's Writing and Speaking add no mastery evidence.
  */
 @Service
@@ -73,6 +75,14 @@ public class MockExamAiGrading {
     private final LearnerSubmissionRepository submissions;
     private final ObjectMapper json;
     private final long speakingTimeoutSeconds;
+    private SystemExaminerReviews examinerReviews;
+    private MockExaminerStore reviewStore;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setExaminerReviews(SystemExaminerReviews examinerReviews, MockExaminerStore reviewStore) {
+        this.examinerReviews = examinerReviews;
+        this.reviewStore = reviewStore;
+    }
 
     public MockExamAiGrading(AssessmentAttemptRepository attempts, AttemptSectionRepository sections,
                              AttemptItemRepository attemptItems, AssessmentResultRepository results,
@@ -172,6 +182,14 @@ public class MockExamAiGrading {
 
     private void finish(AssessmentAttempt attempt, AssessmentResult draft, List<GateEssayJobStore.JobState> essays,
                         PlacementSpeakingGradeStore.Grade speaking) {
+        if (examinerReviews != null) {
+            essays.stream().filter(state -> state.hasContent() && state.band() == null)
+                    .forEach(state -> examinerReviews.essay(state.submissionId(), "LLM_FAILED"));
+            if (speaking != null && "FAILED".equals(speaking.status())
+                    && !"RECORDING_UNAVAILABLE".equals(speaking.failureCode()) && !"NO_SPEECH".equals(speaking.failureCode())) {
+                examinerReviews.speaking(attempt, speaking.failureCode());
+            }
+        }
         List<AttemptItem> items = attemptItems.findByAttemptId(attempt.getId());
         Map<UUID, Skill> skillBySection = sections.findByAttemptId(attempt.getId()).stream()
                 .collect(Collectors.toMap(AttemptSection::id, this::skillOf));
@@ -181,7 +199,8 @@ public class MockExamAiGrading {
         essays.stream().filter(state -> state.band() != null)
                 .forEach(state -> essayBands.put(state.attemptItemId(), state.band()));
         // An essay that was handed in but has no band could not be graded; one never handed in is simply empty.
-        var sentEssays = essays.stream().map(GateEssayJobStore.JobState::attemptItemId).collect(Collectors.toSet());
+        var sentEssays = essays.stream().filter(GateEssayJobStore.JobState::hasContent)
+                .map(GateEssayJobStore.JobState::attemptItemId).collect(Collectors.toSet());
 
         List<ItemResult> added = new ArrayList<>();
         List<ItemResult> all = new ArrayList<>(items.size());
@@ -229,7 +248,8 @@ public class MockExamAiGrading {
                     essayBands.isEmpty() ? GradingSource.AUTO : GradingSource.AI, null));
         }
         boolean graded = speaking != null && "GRADED".equals(speaking.status());
-        if (graded || speaking == null && hasSpeaking(skillBySection)) {
+        boolean silent = speaking != null && "FAILED".equals(speaking.status()) && "NO_SPEECH".equals(speaking.failureCode());
+        if (graded || silent || speaking == null && hasSpeaking(skillBySection)) {
             double band = graded ? speaking.band() : 0.0;
             bands.put(Skill.SPEAKING, band);
             newScores.add(new SkillScore(UUID.randomUUID(), draft.id(), Skill.SPEAKING, null, band,
@@ -237,11 +257,15 @@ public class MockExamAiGrading {
         }
         boolean complete = bands.keySet().containsAll(List.of(Skill.values()));
         Double overall = complete ? PlacementBandCalculator.overallBand(bands.values()) : null;
+        var pending = reviewStore == null ? java.util.Set.<Skill>of() : reviewStore.reviews(attempt.getId()).stream()
+                .filter(MockExaminerStore.Review::open).map(review -> Skill.valueOf(review.skill())).collect(Collectors.toSet());
+        boolean refundable = !complete && java.util.Arrays.stream(Skill.values())
+                .anyMatch(skill -> !bands.containsKey(skill) && !pending.contains(skill));
 
         skillScores.saveAll(newScores);
         itemResults.saveAll(added);
         AssessmentResult updated = new AssessmentResult(draft.id(), draft.attemptId(), draft.resultVersion(),
-                draft.status(), overall, draft.completedAt(), null, null, !complete);
+                draft.status(), overall, draft.completedAt(), null, null, !complete, refundable);
         completer.complete(attempt, updated, items, all);
     }
 

@@ -82,6 +82,9 @@ class MockExaminerIntegrationTest extends ExaminerIntegrationSupport {
                     .andExpect(jsonPath("$.skills[0].reviews.length()").value(2));
         }
         verify(credits, times(2)).consumeMock(any(), any());
+        mvc.perform(get("/api/assessments/attempts/{id}/mock-result", attempt).header("Authorization", learnerToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.overallBand").value(5.5))
+                .andExpect(jsonPath("$.pendingExaminerSkills").isEmpty());
 
         grade(jobOf("TASK_1"), 7.0, "TA");
         // One of two essays graded: the result is not touched yet.

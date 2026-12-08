@@ -81,8 +81,9 @@ public class AssessmentCompletedEventFactory {
                 null, attempt.getPackageVersionId(), attempt.getId(), result.id(), result.resultVersion(),
                 attempt.getAttemptType().name(), result.status(), result.completedAt(), decimal(result.overallBand()),
                 List.copyOf(eventItems),
-                result.partial() && Set.of(AttemptType.MOCK, AttemptType.TOPIC_GATE, AttemptType.OFFICIAL_PRACTICE)
-                        .contains(attempt.getAttemptType()) ? Boolean.TRUE : null));
+                (attempt.getAttemptType() == AttemptType.MOCK ? result.refundable()
+                        : result.partial() && Set.of(AttemptType.TOPIC_GATE, AttemptType.OFFICIAL_PRACTICE)
+                        .contains(attempt.getAttemptType())) ? Boolean.TRUE : null));
     }
 
     public String toJson(AssessmentCompletedV2 event) {

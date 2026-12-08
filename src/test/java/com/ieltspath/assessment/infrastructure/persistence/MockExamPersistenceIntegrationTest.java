@@ -58,15 +58,15 @@ class MockExamPersistenceIntegrationTest {
     }
 
     @Test
-    void anExamWhoseResultIsPartialGivesItsSlotBackLikeACancelledOne() {
+    void aRefundableExamGivesItsSlotBackLikeACancelledOne() {
         UUID learner = UUID.randomUUID();
         Instant now = Instant.now();
         UUID gradedInFull = insert(learner, "MOCK", "SUBMITTED", now.minusSeconds(300));
         UUID notGraded = insert(learner, "MOCK", "SUBMITTED", now.minusSeconds(200));
         jdbc.update("INSERT INTO assessment_results (attempt_id, result_version, status, overall_band, partial) "
                 + "VALUES (?, 1, 'COMPLETED', 6.5, false)", gradedInFull);
-        jdbc.update("INSERT INTO assessment_results (attempt_id, result_version, status, partial) "
-                + "VALUES (?, 1, 'COMPLETED', true)", notGraded);
+        jdbc.update("INSERT INTO assessment_results (attempt_id, result_version, status, partial, refundable) "
+                + "VALUES (?, 1, 'COMPLETED', true, true)", notGraded);
 
         assertEquals(1, attempts.countMockAttemptsSince(learner, now.minusSeconds(86_400)));
     }

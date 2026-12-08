@@ -27,7 +27,13 @@ public interface MockExaminerStore {
     /** {@code jobStatus} is the grading job's: COMPLETED and CANCELLED are final, anything else is still open. */
     record Review(UUID reviewSubmissionId, UUID jobId, UUID attemptItemId, String skill, String task, UUID creditKey,
                   String jobStatus, UUID examinerId, BigDecimal band, String feedback, Instant requestedAt,
-                  int examinerChanges) {
+                  int examinerChanges, String criteria) {
+        public Review(UUID reviewSubmissionId, UUID jobId, UUID attemptItemId, String skill, String task, UUID creditKey,
+                      String jobStatus, UUID examinerId, BigDecimal band, String feedback, Instant requestedAt,
+                      int examinerChanges) {
+            this(reviewSubmissionId,jobId,attemptItemId,skill,task,creditKey,jobStatus,examinerId,band,feedback,
+                    requestedAt,examinerChanges,null);
+        }
         public boolean open() {
             return !"COMPLETED".equals(jobStatus) && !"CANCELLED".equals(jobStatus);
         }

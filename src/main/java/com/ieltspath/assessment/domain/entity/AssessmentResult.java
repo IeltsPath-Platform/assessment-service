@@ -12,11 +12,17 @@ import com.ieltspath.assessment.domain.vo.PlacementPool;
  */
 public record AssessmentResult(UUID id, UUID attemptId, int resultVersion, String status,
                                Double overallBand, Instant completedAt, PlacementPool placementPool,
-                               Double uncappedBand, boolean partial) {
+                               Double uncappedBand, boolean partial, boolean refundable) {
     public static final String DRAFT = "DRAFT";
     public static final String PROCESSING = "PROCESSING";
     public static final String COMPLETED = "COMPLETED";
     public static final String FAILED = "FAILED";
+
+    public AssessmentResult(UUID id, UUID attemptId, int resultVersion, String status,
+                            Double overallBand, Instant completedAt, PlacementPool placementPool,
+                            Double uncappedBand, boolean partial) {
+        this(id, attemptId, resultVersion, status, overallBand, completedAt, placementPool, uncappedBand, partial, false);
+    }
 
     public AssessmentResult(UUID id, UUID attemptId, int resultVersion, String status,
                             Double overallBand, Instant completedAt) {
@@ -37,7 +43,7 @@ public record AssessmentResult(UUID id, UUID attemptId, int resultVersion, Strin
             throw new InvalidAssessmentStateException("Chỉ có thể chấm kết quả đang ở trạng thái nháp hoặc đang xử lý.");
         }
         return new AssessmentResult(id, attemptId, resultVersion, status, band, completedAt,
-                placementPool, uncappedBand, partial);
+                placementPool, uncappedBand, partial, refundable);
     }
 
     public AssessmentResult complete(Instant at) {
@@ -45,6 +51,6 @@ public record AssessmentResult(UUID id, UUID attemptId, int resultVersion, Strin
             throw new InvalidAssessmentStateException("Chỉ có thể hoàn tất kết quả đang ở trạng thái nháp hoặc đang xử lý.");
         }
         return new AssessmentResult(id, attemptId, resultVersion, COMPLETED, overallBand, at,
-                placementPool, uncappedBand, partial);
+                placementPool, uncappedBand, partial, refundable);
     }
 }

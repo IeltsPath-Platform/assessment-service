@@ -16,6 +16,7 @@ import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.SkillScore;
 import com.ieltspath.assessment.domain.exception.AssessmentNotFoundException;
 import com.ieltspath.assessment.domain.exception.InvalidAssessmentStateException;
+import com.ieltspath.assessment.domain.exception.PendingMockExaminerException;
 import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
 import com.ieltspath.assessment.domain.repository.AssessmentResultRepository;
 import com.ieltspath.assessment.domain.repository.SkillScoreRepository;
@@ -93,7 +94,7 @@ public class MockExaminerUseCase {
 
     /** {@code blocked} says why the skill cannot be asked for; it is null when it can, or when it already was. */
     public record SkillOption(Skill skill, Status status, int credits, Blocked blocked, boolean cancellable,
-                              List<ReviewView> reviews, boolean refundPending) {}
+                              List<ReviewView> reviews, boolean refundPending, boolean systemSent) {}
 
     public record ReviewView(UUID jobId, String task, String status, BigDecimal band, String feedback, UUID examinerId,
                              boolean overdue) {}
@@ -110,7 +111,11 @@ public class MockExaminerUseCase {
     public Overview request(UUID userId, UUID attemptId, Skill skill, UUID examinerId) {
         AssessmentAttempt attempt = require(userId, attemptId);
         requireReviewable(skill);
-        if (!existing(attemptId, skill).isEmpty()) return overview(attempt, entitlement.premium());
+        List<MockExaminerStore.Review> asked = existing(attemptId, skill);
+        if (asked.stream().anyMatch(review -> review.open() && review.creditKey() == null)) {
+            throw new PendingMockExaminerException();
+        }
+        if (!asked.isEmpty()) return overview(attempt, entitlement.premium());
         var intent = intents.current(attemptId, skill.name()).orElse(null);
         if (intent == null) {
             Blocked blocked = blocked(attempt, skill);
@@ -130,12 +135,16 @@ public class MockExaminerUseCase {
         requireReviewable(skill);
         List<MockExaminerStore.Review> asked = existing(attemptId, skill);
         if (asked.isEmpty()) throw new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài.");
+        if (asked.stream().anyMatch(review -> review.open() && review.creditKey() == null)) {
+            throw new PendingMockExaminerException();
+        }
         List<MockExaminerStore.Review> open = asked.stream().filter(MockExaminerStore.Review::open).toList();
         List<MockExaminerStore.Review> givenUp = open.stream().filter(review -> mayCancel(review, Instant.now())).toList();
         transaction.executeWithoutResult(status -> {
             // With nothing that may be cancelled, asking about the open ones answers why not.
             (givenUp.isEmpty() ? open : givenUp).forEach(review -> assignments.cancel(userId, review.jobId()));
             existing(attemptId, skill).stream().filter(review -> "CANCELLED".equals(review.jobStatus()))
+                    .filter(review -> review.creditKey() != null)
                     .forEach(review -> intents.refundPending(review.creditKey()));
             resultService.apply(attemptId, skill);
         });
@@ -192,11 +201,11 @@ public class MockExaminerUseCase {
             if (intent != null && !"OPENED".equals(intent.status())) {
                 boolean refunding = "REFUND_PENDING".equals(intent.status());
                 return new SkillOption(skill, refunding ? Status.CANCELLED : Status.PENDING,
-                        intents.work(intent.id()).size(), null, false, List.of(), refunding);
+                        intents.work(intent.id()).size(), null, false, List.of(), refunding, false);
             }
             Blocked blocked = blocked(attempt, skill);
             int cost = skill == Skill.SPEAKING ? 1 : longEnough(attempt).size();
-            return new SkillOption(skill, Status.NONE, cost, blocked, false, List.of(), false);
+            return new SkillOption(skill, Status.NONE, cost, blocked, false, List.of(), false, false);
         }
         Status status = asked.stream().anyMatch(MockExaminerStore.Review::open) ? Status.PENDING
                 : asked.stream().anyMatch(review -> review.band() != null) ? Status.DONE : Status.CANCELLED;
@@ -204,13 +213,14 @@ public class MockExaminerUseCase {
         List<ReviewView> views = asked.stream().map(review -> new ReviewView(review.jobId(), review.task(),
                 review.jobStatus(), review.band(), review.feedback(), review.examinerId(),
                 review.open() && ExaminerAssignmentPolicy.isOverdue(review.requestedAt(), now))).toList();
-        return new SkillOption(skill, status, asked.size(), null, cancellable, views,
-                intents.refundPendingFor(attempt.getId(), skill.name()));
+        boolean systemSent = asked.stream().anyMatch(review -> review.creditKey() == null);
+        return new SkillOption(skill, status, systemSent ? 0 : asked.size(), null, !systemSent && cancellable, views,
+                !systemSent && intents.refundPendingFor(attempt.getId(), skill.name()), systemSent);
     }
 
     /** A late review whose examiner can no longer be changed, the same rule as for any other examiner review. */
     private static boolean mayCancel(MockExaminerStore.Review review, Instant now) {
-        return ExaminerAssignmentPolicy.isOverdue(review.requestedAt(), now)
+        return review.creditKey() != null && ExaminerAssignmentPolicy.isOverdue(review.requestedAt(), now)
                 && review.examinerChanges() >= ExaminerAssignmentPolicy.MAX_CHANGES;
     }
 

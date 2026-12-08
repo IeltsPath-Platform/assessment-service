@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.TestExaminerReviewStore;
+import com.ieltspath.assessment.application.port.MockExaminerStore;
 import com.ieltspath.assessment.application.result.PlacementResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
 import com.ieltspath.assessment.domain.entity.AttemptResponse;
@@ -40,10 +41,12 @@ class PlacementReportAssembler {
     private final GateEssayJobStore jobs;
     private final ObjectMapper json;
     private TestExaminerReviewStore examinerReviews;
+    private MockExaminerStore mockReviews;
 
     @org.springframework.beans.factory.annotation.Autowired
-    void setExaminerReviews(TestExaminerReviewStore examinerReviews) {
+    void setExaminerReviews(TestExaminerReviewStore examinerReviews, MockExaminerStore mockReviews) {
         this.examinerReviews=examinerReviews;
+        this.mockReviews=mockReviews;
     }
 
     PlacementReportAssembler(AttemptSectionRepository sections, AttemptItemRepository attemptItems,
@@ -69,9 +72,9 @@ class PlacementReportAssembler {
         Map<UUID, GateEssayJobStore.JobState> jobByItem = jobs.aiJobs(attemptId).stream()
                 .collect(Collectors.toMap(GateEssayJobStore.JobState::attemptItemId, Function.identity(),
                         (first, second) -> second));
-        Map<UUID, TestExaminerReviewStore.Review> teacherByItem = reviews(attemptId).stream()
+        Map<UUID, TeacherReview> teacherByItem = reviews(attemptId).stream()
                 .filter(r -> r.done() && r.band() != null && r.itemId() != null)
-                .collect(Collectors.toMap(TestExaminerReviewStore.Review::itemId, Function.identity()));
+                .collect(Collectors.toMap(TeacherReview::itemId, Function.identity()));
 
         List<PlacementResult.Section> report = new ArrayList<>();
         for (AttemptSection section : sections.findByAttemptId(attemptId).stream()
@@ -123,7 +126,7 @@ class PlacementReportAssembler {
         return key;
     }
 
-    private PlacementResult.Essay essay(AttemptItem item, GateEssayJobStore.JobState job, TestExaminerReviewStore.Review teacher) {
+    private PlacementResult.Essay essay(AttemptItem item, GateEssayJobStore.JobState job, TeacherReview teacher) {
         String task = AnswerSnapshot.parse(json, item.answerSnapshot())
                 .map(AnswerSnapshot::answerSpec).map(spec -> spec.get("task"))
                 .map(String::valueOf).orElse(null);
@@ -154,7 +157,7 @@ class PlacementReportAssembler {
     }
 
     List<Skill> pendingExaminerSkills(UUID attemptId) {
-        return reviews(attemptId).stream().filter(r -> !r.done()).map(r -> Skill.valueOf(r.skill())).distinct().sorted().toList();
+        return reviews(attemptId).stream().filter(TeacherReview::pending).map(r -> Skill.valueOf(r.skill())).distinct().sorted().toList();
     }
 
     PlacementResult.SpeakingFeedback examinerSpeaking(UUID attemptId) {
@@ -162,8 +165,16 @@ class PlacementReportAssembler {
                 .map(r -> new PlacementResult.SpeakingFeedback(r.feedback(),teacherCriteria(r.criteria()))).findFirst().orElse(null);
     }
 
-    private List<TestExaminerReviewStore.Review> reviews(UUID attemptId) {
-        return examinerReviews == null ? List.of() : examinerReviews.forAttempt(attemptId);
+    private record TeacherReview(UUID itemId, String skill, boolean done, boolean pending, java.math.BigDecimal band,
+                                 String feedback, JsonNode criteria) {}
+
+    private List<TeacherReview> reviews(UUID attemptId) {
+        List<TeacherReview> all = new ArrayList<>();
+        if (examinerReviews != null) examinerReviews.forAttempt(attemptId).forEach(r -> all.add(new TeacherReview(
+                r.itemId(),r.skill(),r.done(),!r.done(),r.band(),r.feedback(),r.criteria())));
+        if (mockReviews != null) mockReviews.reviews(attemptId).forEach(r -> all.add(new TeacherReview(
+                r.attemptItemId(),r.skill(),"COMPLETED".equals(r.jobStatus()),r.open(),r.band(),r.feedback(),read(r.criteria()))));
+        return all;
     }
 
     private static List<PlacementResult.Criterion> teacherCriteria(JsonNode rows) {

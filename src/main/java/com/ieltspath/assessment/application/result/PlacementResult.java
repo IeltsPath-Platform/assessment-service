@@ -14,9 +14,15 @@ import com.ieltspath.assessment.domain.vo.PlacementPool;
 public record PlacementResult(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                               List<Section> sections, PlacementPool pool, Double ceiling,
                               boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback,
-                              List<Skill> pendingExaminerSkills) {
+                              List<Skill> pendingExaminerSkills, Boolean refundable) {
     public PlacementResult {
         pendingExaminerSkills = pendingExaminerSkills == null ? List.of() : List.copyOf(pendingExaminerSkills);
+    }
+    public PlacementResult(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
+                           List<Section> sections, PlacementPool pool, Double ceiling, boolean reachedCeiling,
+                           boolean partial, SpeakingFeedback speakingFeedback, List<Skill> pendingExaminerSkills) {
+        this(attemptId,overallBand,completedAt,skills,sections,pool,ceiling,reachedCeiling,partial,speakingFeedback,
+                pendingExaminerSkills,null);
     }
     public PlacementResult(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                            List<Section> sections, PlacementPool pool, Double ceiling, boolean reachedCeiling,

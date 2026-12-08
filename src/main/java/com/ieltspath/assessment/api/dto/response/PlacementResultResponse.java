@@ -14,7 +14,15 @@ import com.ieltspath.assessment.domain.vo.PlacementPool;
 public record PlacementResultResponse(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                                       List<Section> sections, PlacementPool pool, Double ceiling,
                                       boolean reachedCeiling, boolean partial, SpeakingFeedback speakingFeedback,
-                                      List<String> pendingExaminerSkills) {
+                                      List<String> pendingExaminerSkills,
+                                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                                      Boolean refundable) {
+    public PlacementResultResponse(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
+                                   List<Section> sections, PlacementPool pool, Double ceiling, boolean reachedCeiling,
+                                   boolean partial, SpeakingFeedback speakingFeedback, List<String> pendingExaminerSkills) {
+        this(attemptId,overallBand,completedAt,skills,sections,pool,ceiling,reachedCeiling,partial,speakingFeedback,
+                pendingExaminerSkills,null);
+    }
     public PlacementResultResponse(UUID attemptId, Double overallBand, Instant completedAt, List<SkillBand> skills,
                                    List<Section> sections, PlacementPool pool, Double ceiling, boolean reachedCeiling,
                                    boolean partial, SpeakingFeedback speakingFeedback) {
@@ -48,7 +56,7 @@ public record PlacementResultResponse(UUID attemptId, Double overallBand, Instan
                 r.reachedCeiling(), r.partial(), r.speakingFeedback() == null ? null : new SpeakingFeedback(
                         r.speakingFeedback().summary(), r.speakingFeedback().criteria().stream()
                         .map(c -> new Criterion(c.code(), c.band(), c.comment())).toList()),
-                r.pendingExaminerSkills().stream().map(Enum::name).toList());
+                r.pendingExaminerSkills().stream().map(Enum::name).toList(), r.refundable());
     }
 
     private static Section section(PlacementResult.Section s) {
