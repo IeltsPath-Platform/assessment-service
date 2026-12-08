@@ -48,6 +48,11 @@ public class JdbcSpeakingRecordingStore implements SpeakingRecordingStore {
                 FROM learner_submissions
                 WHERE skill='SPEAKING' AND submitted_at<:cutoff AND recording_deleted_at IS NULL
                   AND audio_reference LIKE 'speaking/%'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM human_review_submissions h
+                    JOIN grading_jobs j ON j.human_review_submission_id=h.id
+                    WHERE j.status IN ('QUEUED','PROCESSING') AND h.skill='SPEAKING'
+                      AND h.recordings @> jsonb_build_array(jsonb_build_object('objectKey', learner_submissions.audio_reference)))
                 ORDER BY submitted_at,id LIMIT :limit
                 """, new MapSqlParameterSource("cutoff", java.sql.Timestamp.from(cutoff)).addValue("limit", limit),
                 JdbcSpeakingRecordingStore::recording);

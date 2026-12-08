@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Every human grading job belongs to the examiner the learner chose. This is where that choice is made and checked. */
+/** Learners manage chosen examiners; system reviews stay in the shared pool. */
 @Service
 public class ExaminerAssignmentService {
     private final ExaminerAssignmentStore store;
@@ -105,6 +105,7 @@ public class ExaminerAssignmentService {
         ExaminerAssignmentStore.JobRef job = store.lockJob(jobId)
                 .filter(found -> found.learnerId().equals(learnerId))
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
+        requireLearnerChoice(job);
         if ("CANCELLED".equals(job.status())) return;
         if (!ExaminerAssignmentPolicy.isOpen(job.status())) {
             throw new RevisionConflictException("Bài nộp này đã được chấm xong.");
@@ -127,6 +128,7 @@ public class ExaminerAssignmentService {
         ExaminerAssignmentStore.JobRef job = store.lockJob(jobId)
                 .filter(found -> found.learnerId().equals(learnerId))
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
+        requireLearnerChoice(job);
         if (!ExaminerAssignmentPolicy.isOpen(job.status())) {
             throw new RevisionConflictException("Bài nộp này đã được chấm xong.");
         }
@@ -154,7 +156,9 @@ public class ExaminerAssignmentService {
     public List<MyJobView> mine(UUID learnerId) {
         Instant now = Instant.now();
         return store.listMine(learnerId).stream().map(job -> {
-            var state = ExaminerAssignmentPolicy.stateOf(job.status(), job.requestedExaminerId() != null,
+            var state = job.systemSent() && ExaminerAssignmentPolicy.isOpen(job.status())
+                    ? ExaminerAssignmentPolicy.State.IN_POOL
+                    : ExaminerAssignmentPolicy.stateOf(job.status(), job.requestedExaminerId() != null,
                     job.requestedAt(), now);
             return new MyJobView(job.id(), job.reviewSubmissionId(), job.skill(), job.source(), state, job.requestedExaminerId(),
                     job.requestedAt(), job.requestedAt() == null ? null
@@ -175,6 +179,7 @@ public class ExaminerAssignmentService {
         ExaminerAssignmentStore.JobRef job = store.lockJob(jobId)
                 .filter(found -> found.learnerId().equals(learnerId))
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
+        requireLearnerChoice(job);
         if ("CANCELLED".equals(job.status())) throw new RevisionConflictException("Yêu cầu chấm bài này đã bị hủy.");
         if (!ExaminerAssignmentPolicy.isOpen(job.status())) throw new RevisionConflictException("Bài nộp này đã được chấm xong.");
         if (job.requestedExaminerId() == null || !ExaminerAssignmentPolicy.isOverdue(job.requestedAt(), Instant.now())) {
@@ -182,6 +187,13 @@ public class ExaminerAssignmentService {
         }
         store.keepWaiting(job.id());
         return mine(learnerId).stream().filter(view -> view.id().equals(jobId)).findFirst().orElseThrow();
+    }
+
+    private static void requireLearnerChoice(ExaminerAssignmentStore.JobRef job) {
+        if (job.systemSent()) {
+            throw new com.ieltspath.assessment.domain.exception.InvalidAssessmentStateException(
+                    "Bài này do hệ thống gửi cho giáo viên, bạn không cần chọn giáo viên.");
+        }
     }
 
     /**

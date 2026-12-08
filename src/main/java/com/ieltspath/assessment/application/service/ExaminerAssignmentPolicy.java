@@ -22,7 +22,7 @@ public final class ExaminerAssignmentPolicy {
 
     private static final Set<String> OPEN = Set.of("QUEUED", "PROCESSING");
 
-    public enum State { AWAITING_CHOICE, WAITING, OVERDUE, COMPLETED, CANCELLED, CLOSED }
+    public enum State { AWAITING_CHOICE, IN_POOL, WAITING, OVERDUE, COMPLETED, CANCELLED, CLOSED }
 
     private ExaminerAssignmentPolicy() {}
 

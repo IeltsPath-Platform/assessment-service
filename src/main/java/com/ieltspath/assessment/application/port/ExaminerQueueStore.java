@@ -31,7 +31,15 @@ public interface ExaminerQueueStore {
     record QueueEntry(UUID id, UUID submissionId, UUID attemptId, UUID attemptItemId, String attemptType,
                       String source, String skill, String task, String status, String reason, UUID assignedExaminerId,
                       Instant claimedAt, Instant createdAt, long waitSeconds, boolean overdue,
-                      UUID requestedExaminerId, boolean hasDraft) {}
+                      UUID requestedExaminerId, boolean hasDraft, boolean systemSent) {
+        public QueueEntry(UUID id, UUID submissionId, UUID attemptId, UUID attemptItemId, String attemptType,
+                          String source, String skill, String task, String status, String reason, UUID assignedExaminerId,
+                          Instant claimedAt, Instant createdAt, long waitSeconds, boolean overdue,
+                          UUID requestedExaminerId, boolean hasDraft) {
+            this(id, submissionId, attemptId, attemptItemId, attemptType, source, skill, task, status, reason,
+                    assignedExaminerId, claimedAt, createdAt, waitSeconds, overdue, requestedExaminerId, hasDraft, false);
+        }
+    }
     /**
      * One answer of a Speaking review as the examiner sees it. The storage key is never part of it: the examiner asks for a
      * signed URL by {@code index}, the position of the answer in the list.

@@ -34,6 +34,7 @@ public class HumanReviewService {
     private static final String SPEAKING = "SPEAKING";
     private static final String SHORT = "SHORT";
     private static final Set<String> JUDGMENTS = Set.of("PASS", "FAIL");
+    private static final Set<String> SYSTEM_REASONS = Set.of("LLM_FAILED", "LLM_QUOTA", "LLM_NOT_CONFIGURED", "COURSE_GATE_POLICY");
     private static final Set<String> SPEAKING_CRITERIA = Set.of("FC", "LR", "GRA", "PR");
     /** Every Speaking error code starts with this; a code of another skill is not heard in a recording. */
     private static final String SPEAKING_ERROR_PREFIX = "SPK_";
@@ -69,13 +70,18 @@ public class HumanReviewService {
     /** Mock recovery preloads examiner metadata so its intent and capacity locks never span an HTTP call. */
     @Transactional
     public HumanReviewStore.Review createPrepared(HumanReviewStore.CreateReview review, ExaminerDirectory.Examiner examiner) {
+        boolean systemSent = review.systemReason() != null;
+        if ((review.examinerId() != null) == systemSent
+                || (systemSent && !SYSTEM_REASONS.contains(review.systemReason()))) {
+            throw new InvalidAssessmentStateException("Hãy chọn giáo viên hoặc cung cấp lý do hệ thống gửi bài hợp lệ, không được chọn cả hai.");
+        }
         requireObject(review.promptSnapshot(), "promptSnapshot");
         if (SHORT.equals(review.task())) requireChecklistItems(review.promptSnapshot());
         else requireObject(review.rubric(), "rubric");
         if (SPEAKING.equals(review.skill())) requireOwnedRecordings(review);
         // A repeated request keeps the examiner chosen the first time and is not held to the limit again.
         boolean repeated = store.exists(review.requestId());
-        if (!repeated) {
+        if (!repeated && !systemSent) {
             if (examiner == null) assignments.requireAvailable(review.examinerId(), 1);
             else {
                 if (!examiner.id().equals(review.examinerId())) throw new IllegalArgumentException("Giám khảo không khớp với yêu cầu chấm.");
@@ -84,7 +90,7 @@ public class HumanReviewService {
         }
         HumanReviewStore.Review created = store.create(review);
         // Only the first request tells the examiner; a repeated one finds the job already announced.
-        if (!repeated) {
+        if (!repeated && !systemSent) {
             announcer.announce(review.examinerId(), store.jobIdOf(created.reviewSubmissionId()), review.skill(), Instant.now());
         }
         return created;
@@ -119,7 +125,7 @@ public class HumanReviewService {
         if (recordings == null || !recordings.isArray() || recordings.isEmpty()) {
             throw new InvalidAssessmentStateException("Bài nói cần có ít nhất một bản ghi âm để giám khảo chấm.");
         }
-        boolean mockExam = "MOCK".equals(review.source());
+        boolean mockExam = "MOCK".equals(review.source()) || "TEST".equals(review.source());
         for (JsonNode recording : recordings) {
             String key = recording.path("objectKey").asText("");
             boolean owned = mockExam ? PracticeRecordingKeys.isExamRecordingOwnedBy(key, review.learnerId())
@@ -144,7 +150,7 @@ public class HumanReviewService {
                 : result.errorCodes().stream().filter(approved::contains).toList();
         return new HumanReviewStore.ReviewResult(result.reviewSubmissionId(), result.status(), result.band(),
                 result.criteria(), codes, result.feedback(), withoutUnapprovedCodes(result.annotations(), approved),
-                result.examinerId(), result.speakingDetail(), result.checklist());
+                result.examinerId(), result.speakingDetail(), result.checklist(), result.systemSent());
     }
 
     /**

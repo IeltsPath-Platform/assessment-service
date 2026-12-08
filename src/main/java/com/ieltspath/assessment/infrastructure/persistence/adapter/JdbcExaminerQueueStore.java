@@ -39,8 +39,8 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                    j.claimed_at, j.created_at,
                    GREATEST(0, EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP-COALESCE(j.requested_at,j.created_at))))::bigint AS wait_seconds,
                    COALESCE(j.requested_at,j.created_at) <= CURRENT_TIMESTAMP - INTERVAL '48 hours' AS overdue,
-                   j.requested_examiner_id, (hr.draft_payload IS NOT NULL) AS has_draft
-            """;
+                   j.requested_examiner_id, (hr.draft_payload IS NOT NULL) AS has_draft, %s AS system_sent
+            """.formatted(SystemReviewSql.belongsToPool("j"));
     @Override public QueuePage list(String mode, String status, int page, int size) {
         return listByReason(mode, status, page, size, null);
     }
@@ -50,16 +50,19 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
     @Override public QueuePage listFor(UUID examinerId, String mode, String status, int page, int size) {
         return page(examinerId, mode, status, page, size, null);
     }
-    /** An examiner sees only the jobs the learner chose them for; no examiner means every job (administrators). */
+    /** Chosen jobs remain private; system reviews are visible while unclaimed, held by this examiner, or expired. */
     private QueuePage page(UUID examiner, String mode, String status, int page, int size, String reason) {
         var args = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource().addValue("mode", mode)
                 .addValue("status", status).addValue("reason", reason).addValue("limit", size)
                 .addValue("offset", (long)page*size).addValue("examiner", examiner == null ? null : examiner.toString());
-        String scope = " AND (CAST(:examiner AS VARCHAR) IS NULL OR (CAST(requested_examiner_id AS VARCHAR)=CAST(:examiner AS VARCHAR) AND COALESCE(reason,'')<>'QA_SAMPLE'))";
+        String scope = " AND (CAST(:examiner AS uuid) IS NULL OR (j.reason IS DISTINCT FROM 'QA_SAMPLE' AND ("
+                + "j.requested_examiner_id=CAST(:examiner AS uuid) OR (" + SystemReviewSql.belongsToPool("j")
+                + " AND (j.assigned_examiner_id IS NULL OR j.assigned_examiner_id=CAST(:examiner AS uuid)"
+                + " OR (j.status IN ('QUEUED','PROCESSING') AND j.claimed_at<CURRENT_TIMESTAMP-INTERVAL '48 hours'))))))";
         var rows = jdbc.query(SELECT+FROM+" WHERE j.grading_mode=:mode AND j.status=:status AND (CAST(:reason AS VARCHAR) IS NULL OR j.reason=CAST(:reason AS VARCHAR))"
-                + scope.replace("requested_examiner_id", "j.requested_examiner_id").replace("COALESCE(reason", "COALESCE(j.reason")
+                + scope
                 + " ORDER BY COALESCE(j.requested_at,j.created_at),j.id LIMIT :limit OFFSET :offset", args, JdbcExaminerQueueStore::entry);
-        Long total = jdbc.queryForObject("SELECT count(*) FROM grading_jobs WHERE grading_mode=:mode AND status=:status AND (CAST(:reason AS VARCHAR) IS NULL OR reason=CAST(:reason AS VARCHAR))" + scope, args, Long.class);
+        Long total = jdbc.queryForObject("SELECT count(*) FROM grading_jobs j WHERE j.grading_mode=:mode AND j.status=:status AND (CAST(:reason AS VARCHAR) IS NULL OR j.reason=CAST(:reason AS VARCHAR))" + scope, args, Long.class);
         return new QueuePage(rows, page, size, total == null ? 0 : total);
     }
     @Override public QueuePage claimedQaBy(UUID reviewerId, int page, int size) {
@@ -87,6 +90,8 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                   WHERE j.id=:id AND j.grading_mode='HUMAN' AND j.status IN ('QUEUED','PROCESSING')
                     AND (CASE WHEN COALESCE(j.reason,'')='QA_SAMPLE'
                               THEN (j.assigned_examiner_id IS NULL OR j.claimed_at < CURRENT_TIMESTAMP-INTERVAL '24 hours')
+                              WHEN %s THEN (j.assigned_examiner_id IS NULL OR j.assigned_examiner_id=:examiner
+                                    OR j.claimed_at < CURRENT_TIMESTAMP-INTERVAL '48 hours')
                               ELSE (j.requested_examiner_id=:examiner
                                     AND (j.assigned_examiner_id IS NULL OR j.assigned_examiner_id=:examiner)) END)
                 )
@@ -99,13 +104,15 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                   AND j.grading_mode='HUMAN' AND j.status IN ('QUEUED','PROCESSING')
                   AND (CASE WHEN COALESCE(j.reason,'')='QA_SAMPLE'
                             THEN (j.assigned_examiner_id IS NULL OR j.claimed_at < CURRENT_TIMESTAMP-INTERVAL '24 hours')
+                            WHEN %s THEN (j.assigned_examiner_id IS NULL OR j.assigned_examiner_id=:examiner
+                                  OR j.claimed_at < CURRENT_TIMESTAMP-INTERVAL '48 hours')
                             ELSE (j.requested_examiner_id=:examiner
                                   AND (j.assigned_examiner_id IS NULL OR j.assigned_examiner_id=:examiner)) END)
                   AND (j.id=t.id OR (COALESCE(t.reason,'')<>'QA_SAMPLE' AND COALESCE(j.reason,'')<>'QA_SAMPLE'))
                   AND (COALESCE(t.reason,'')<>'QA_SAMPLE' OR NOT EXISTS(
                     SELECT 1 FROM essay_grade_comparisons c WHERE c.submission_id=j.submission_id AND c.examiner_id=:examiner))
                 RETURNING j.id
-                """,args,(r,n)->r.getObject("id",UUID.class));
+                """.formatted(SystemReviewSql.belongsToPool("j"), SystemReviewSql.belongsToPool("j")),args,(r,n)->r.getObject("id",UUID.class));
         if (!changed.isEmpty()) jdbc.update("""
                 UPDATE human_reviews SET status='QUEUED',grader_user_id=NULL,assigned_at=NULL,started_at=NULL,
                     completed_at=NULL,draft_payload=NULL,draft_saved_at=NULL
@@ -230,6 +237,6 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                 r.getString("source"),r.getString("skill"),r.getString("task"),r.getString("status"),r.getString("reason"),
                 r.getObject("assigned_examiner_id",UUID.class),claimed==null?null:claimed.toInstant(),
                 r.getTimestamp("created_at").toInstant(),r.getLong("wait_seconds"),r.getBoolean("overdue"),
-                r.getObject("requested_examiner_id",UUID.class),r.getBoolean("has_draft"));
+                r.getObject("requested_examiner_id",UUID.class),r.getBoolean("has_draft"),r.getBoolean("system_sent"));
     }
 }

@@ -26,7 +26,7 @@ public class ListGradingQueueUseCase {
         return reason == null ? store.list(mode,status,page,size) : store.listByReason(mode,status,page,size,reason);
     }
 
-    /** An examiner's own queue: the jobs learners chose them for. */
+    /** The examiner's chosen jobs and system reviews they may claim or already hold. */
     @Transactional(readOnly=true)
     public ExaminerQueueStore.QueuePage executeFor(UUID examiner,String mode,String status,int page,int size) {
         validate(mode, status, null, page, size);

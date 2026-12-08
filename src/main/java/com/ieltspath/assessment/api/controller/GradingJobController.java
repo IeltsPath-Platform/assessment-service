@@ -44,7 +44,7 @@ public class GradingJobController {
     public ExaminerQueueStore.QueuePage list(@RequestParam(name="mode",defaultValue="HUMAN") String mode,
             @RequestParam(name="status",defaultValue="QUEUED") String status,@RequestParam(name="page",defaultValue="0") int page,
             @RequestParam(name="size",defaultValue="20") int size) {
-        // An examiner sees only the jobs learners chose them for. Administrators are not granted this endpoint.
+        // Examiners see their chosen jobs and eligible system reviews. Administrators are not granted this endpoint.
         return listQueue.executeFor(currentUser.requireUserId(),mode,status,page,size);
     }
 

@@ -46,8 +46,9 @@ public class InternalHumanReviewController {
                 ? null : json.valueToTree(request.recordings());
         HumanReviewStore.Review review = reviews.create(new HumanReviewStore.CreateReview(request.requestId(),
                 learnerId, request.sourceSubmissionId(), request.source().name(), request.resolvedSkill(), request.task(),
-                request.promptSnapshot(), request.essay(), request.rubricOrNull(), recordings, request.examinerId()));
-        return HumanReviewResponse.created(review);
+                request.promptSnapshot(), request.essay(), request.rubricOrNull(), recordings, request.examinerId(),
+                request.systemReason()));
+        return HumanReviewResponse.created(review, request.systemReason() != null);
     }
 
     /** The learner gives up a late review whose examiner can no longer be changed; Learning then gives the credit back. */

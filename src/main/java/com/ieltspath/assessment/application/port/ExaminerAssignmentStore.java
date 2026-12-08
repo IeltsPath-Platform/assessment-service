@@ -43,11 +43,11 @@ public interface ExaminerAssignmentStore {
     List<MyJob> listMine(UUID learnerId);
 
     record JobRef(UUID id, UUID learnerId, String status, UUID attemptId, UUID requestedExaminerId,
-                  Instant requestedAt, int examinerChanges, String skill) {}
+                  Instant requestedAt, int examinerChanges, String skill, boolean systemSent) {}
 
     /** {@code reviewSubmissionId} is set for a standalone review (Practice, Lesson): how Learning finds the learner's job. */
     record MyJob(UUID id, UUID reviewSubmissionId, String skill, String status, String source, UUID requestedExaminerId,
                  Instant requestedAt, int examinerChanges, Instant createdAt, java.math.BigDecimal band,
                  Instant completedAt, Instant autoCancelledAt, Instant overdueNotifiedAt,
-                 boolean keptWaiting) {}
+                 boolean keptWaiting, boolean systemSent) {}
 }

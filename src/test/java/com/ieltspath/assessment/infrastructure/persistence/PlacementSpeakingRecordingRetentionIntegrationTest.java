@@ -40,6 +40,10 @@ class PlacementSpeakingRecordingRetentionIntegrationTest {
     void setUp() {
         var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         jdbc = new JdbcTemplate(source);
+        jdbc.execute("DROP TABLE IF EXISTS grading_jobs");
+        jdbc.execute("DROP TABLE IF EXISTS human_review_submissions");
+        jdbc.execute("CREATE TABLE human_review_submissions (id UUID PRIMARY KEY, skill VARCHAR(20), recordings JSONB)");
+        jdbc.execute("CREATE TABLE grading_jobs (id UUID PRIMARY KEY, human_review_submission_id UUID REFERENCES human_review_submissions(id), status VARCHAR(20))");
         jdbc.execute("DROP TABLE IF EXISTS placement_speaking_grades");
         jdbc.execute("DROP TABLE IF EXISTS learner_submissions");
         jdbc.execute("DROP TABLE IF EXISTS attempt_items");

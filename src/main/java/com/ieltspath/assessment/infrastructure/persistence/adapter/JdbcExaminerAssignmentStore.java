@@ -18,12 +18,13 @@ import java.util.UUID;
 public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
     /** A human job with the attempt it belongs to, if any. QA samples are staff work and never part of this. */
     private static final String JOB = """
-            SELECT j.id,j.user_id,j.status,s.attempt_id,j.requested_examiner_id,j.requested_at,j.examiner_changes,j.skill
+            SELECT j.id,j.user_id,j.status,s.attempt_id,j.requested_examiner_id,j.requested_at,j.examiner_changes,j.skill,
+                   %s AS system_sent
             FROM grading_jobs j
             LEFT JOIN learner_submissions l ON l.id=j.submission_id
             LEFT JOIN attempt_items i ON i.id=l.attempt_item_id
             LEFT JOIN attempt_sections s ON s.id=i.attempt_section_id
-            """;
+            """.formatted(SystemReviewSql.belongsToPool("j"));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -158,7 +159,7 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
                 SELECT j.id,j.human_review_submission_id,j.skill,j.status,COALESCE(h.source,a.attempt_type) AS source,
                        j.requested_examiner_id,j.requested_at,j.examiner_changes,j.created_at,
                        CASE WHEN j.status='COMPLETED' THEN h.band END AS band,j.completed_at,j.auto_cancelled_at,
-                       j.overdue_notified_at,j.kept_waiting_at IS NOT NULL AS kept_waiting
+                       j.overdue_notified_at,j.kept_waiting_at IS NOT NULL AS kept_waiting,%s AS system_sent
                 FROM grading_jobs j
                 LEFT JOIN human_review_submissions h ON h.id=j.human_review_submission_id
                 LEFT JOIN learner_submissions l ON l.id=j.submission_id
@@ -167,20 +168,20 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
                 LEFT JOIN assessment_attempts a ON a.id=s.attempt_id
                 WHERE j.user_id=:learner AND j.grading_mode='HUMAN' AND COALESCE(j.reason,'')<>'QA_SAMPLE'
                 ORDER BY j.created_at DESC,j.id
-                """, new MapSqlParameterSource("learner", learnerId), (row, index) -> new MyJob(
+                """.formatted(SystemReviewSql.belongsToPool("j")), new MapSqlParameterSource("learner", learnerId), (row, index) -> new MyJob(
                 row.getObject("id", UUID.class), row.getObject("human_review_submission_id", UUID.class),
                 row.getString("skill"), row.getString("status"),
                 row.getString("source"), row.getObject("requested_examiner_id", UUID.class),
                 instant(row, "requested_at"), row.getInt("examiner_changes"), instant(row, "created_at"),
                 row.getBigDecimal("band"), instant(row, "completed_at"), instant(row, "auto_cancelled_at"),
-                instant(row, "overdue_notified_at"), row.getBoolean("kept_waiting")));
+                instant(row, "overdue_notified_at"), row.getBoolean("kept_waiting"), row.getBoolean("system_sent")));
     }
 
     private static JobRef jobRef(ResultSet row, int index) throws SQLException {
         return new JobRef(row.getObject("id", UUID.class), row.getObject("user_id", UUID.class),
                 row.getString("status"), row.getObject("attempt_id", UUID.class),
                 row.getObject("requested_examiner_id", UUID.class), instant(row, "requested_at"),
-                row.getInt("examiner_changes"), row.getString("skill"));
+                row.getInt("examiner_changes"), row.getString("skill"), row.getBoolean("system_sent"));
     }
 
     private static java.time.Instant instant(ResultSet row, String column) throws SQLException {
