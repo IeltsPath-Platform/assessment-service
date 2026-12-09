@@ -131,14 +131,14 @@ class PlacementReportAssembler {
                 .map(AnswerSnapshot::answerSpec).map(spec -> spec.get("task"))
                 .map(String::valueOf).orElse(null);
         if (teacher != null) return new PlacementResult.Essay(task,teacher.band().doubleValue(),true,
-                new PlacementResult.Feedback(teacher.feedback(),teacherCriteria(teacher.criteria()),List.of()));
-        if (job == null || !job.hasContent()) return new PlacementResult.Essay(task, 0.0, false, null);
+                new PlacementResult.Feedback(teacher.feedback(),teacherCriteria(teacher.criteria()),List.of()), "EXAMINER");
+        if (job == null || !job.hasContent()) return new PlacementResult.Essay(task, 0.0, false, null, null);
         // No band while the essay is being graded, and none either when grading completed without one: the result's
         // `partial` tells the two apart, and showing a default band would report a grade nobody gave.
         if (!GradingJobStatus.COMPLETED.name().equals(job.status()) || job.band() == null) {
-            return new PlacementResult.Essay(task, null, true, null);
+            return new PlacementResult.Essay(task, null, true, null, null);
         }
-        return new PlacementResult.Essay(task, job.band().doubleValue(), true, feedback(job.feedback()));
+        return new PlacementResult.Essay(task, job.band().doubleValue(), true, feedback(job.feedback()), "AI");
     }
 
     private PlacementResult.Feedback feedback(String raw) {
@@ -162,7 +162,8 @@ class PlacementReportAssembler {
 
     PlacementResult.SpeakingFeedback examinerSpeaking(UUID attemptId) {
         return reviews(attemptId).stream().filter(r -> r.done() && "SPEAKING".equals(r.skill()))
-                .map(r -> new PlacementResult.SpeakingFeedback(r.feedback(),teacherCriteria(r.criteria()))).findFirst().orElse(null);
+                .map(r -> new PlacementResult.SpeakingFeedback(r.feedback(),teacherCriteria(r.criteria()),
+                        r.band() == null ? null : "EXAMINER")).findFirst().orElse(null);
     }
 
     private record TeacherReview(UUID itemId, String skill, boolean done, boolean pending, java.math.BigDecimal band,

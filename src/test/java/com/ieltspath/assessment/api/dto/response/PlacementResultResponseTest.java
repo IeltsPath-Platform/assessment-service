@@ -11,6 +11,20 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PlacementResultResponseTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"AI", "EXAMINER"})
+    void serializesTheSourceOfEachEssayWithoutDroppingNull(String source) {
+        var essay = new PlacementResult.Essay("TASK_1", source == null ? null : 6.0, true, null, source);
+        var result = new PlacementResult(UUID.randomUUID(), null, null, List.of(), List.of(
+                new PlacementResult.Section(com.ieltspath.assessment.domain.vo.Skill.WRITING, "Writing", List.of(), List.of(essay))));
+        var tree = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(PlacementResultResponse.from(result));
+        var serialized = tree.path("sections").get(0).path("essays").get(0);
+        assertThat(serialized.has("gradedBy")).isTrue();
+        assertThat(serialized.path("gradedBy").asText(null)).isEqualTo(source);
+        assertThat(serialized.path("task").asText()).isEqualTo("TASK_1");
+    }
+
     @Test
     void mapsPoolCeilingPartialAndLegacyDefaults() {
         UUID attempt = UUID.randomUUID();

@@ -60,13 +60,13 @@ public record PlacementResult(UUID attemptId, Double overallBand, Instant comple
      * {@code band} is null while the essay is being graded and when grading completed without a band; {@code feedback}
      * is null then, when the essay was graded without comments, or when no essay was sent.
      */
-    public record Essay(String task, Double band, boolean submitted, Feedback feedback) {}
+    public record Essay(String task, Double band, boolean submitted, Feedback feedback, String gradedBy) {}
 
     public record Feedback(String summary, List<Criterion> criteria, List<String> focus) {}
 
     public record Criterion(String code, Double band, String comment) {}
 
-    public record SpeakingFeedback(String summary, List<Criterion> criteria) {
+    public record SpeakingFeedback(String summary, List<Criterion> criteria, String gradedBy) {
         public SpeakingFeedback { criteria = criteria == null ? List.of() : List.copyOf(criteria); }
     }
 }

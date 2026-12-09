@@ -2,6 +2,8 @@ package com.ieltspath.assessment.application.usecase;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
+import com.ieltspath.assessment.application.port.TestExaminerReviewStore;
+import com.ieltspath.assessment.application.port.MockExaminerStore;
 import com.ieltspath.assessment.application.result.PlacementResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
 import com.ieltspath.assessment.domain.entity.AttemptResponse;
@@ -25,6 +27,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class PlacementReportAssemblerTest {
@@ -55,6 +58,39 @@ class PlacementReportAssemblerTest {
             "{\"answerSpec\":{\"type\":\"ESSAY\",\"task\":\"TASK_1\",\"passBand\":5.5},\"maxScore\":1}");
     private final AttemptItem blank = item(writing, 2, "{\"stem\":\"Discuss.\"}",
             "{\"answerSpec\":{\"type\":\"ESSAY\",\"task\":\"TASK_2\",\"passBand\":5.5},\"maxScore\":1}");
+
+    @Test
+    void exposesTheSourceOfEachEssayIncludingBlankAndUnscoredAnswers() {
+        var completed = essayFor(new GateEssayJobStore.JobState(graded.id(), "COMPLETED", new BigDecimal("6.5")));
+        assertThat(json.valueToTree(completed).path("gradedBy").asText()).isEqualTo("AI");
+        var pending = essayFor(new GateEssayJobStore.JobState(graded.id(), "PROCESSING", null));
+        assertThat(json.valueToTree(pending).path("gradedBy").isNull()).isTrue();
+    }
+
+    @Test
+    void marksOnlyTheReviewedTaskAsExaminerForSystemAndPaidReviews() {
+        var system = mock(TestExaminerReviewStore.class);
+        var paid = mock(MockExaminerStore.class);
+        when(sections.findByAttemptId(attemptId)).thenReturn(List.of(section(writing, 1, "{\"skill\":\"WRITING\"}")));
+        when(attemptItems.findByAttemptId(attemptId)).thenReturn(List.of(graded, blank));
+        when(jobs.aiJobs(attemptId)).thenReturn(List.of(
+                new GateEssayJobStore.JobState(graded.id(), "COMPLETED", new BigDecimal("6")),
+                new GateEssayJobStore.JobState(blank.id(), "COMPLETED", new BigDecimal("5"))));
+        when(system.forAttempt(attemptId)).thenReturn(List.of(new TestExaminerReviewStore.Review(
+                UUID.randomUUID(), attemptId, graded.id(), UUID.randomUUID(), UUID.randomUUID(), "DONE",
+                new BigDecimal("7"), json.createArrayNode(), List.of(), "Teacher comments", UUID.randomUUID(), "WRITING")));
+        var assembler = assembler();
+        assembler.setExaminerReviews(system, paid);
+        var essays = assembler.sections(attemptId, resultId).getFirst().essays();
+        assertThat(json.valueToTree(essays.getFirst()).path("gradedBy").asText()).isEqualTo("EXAMINER");
+        assertThat(json.valueToTree(essays.get(1)).path("gradedBy").asText()).isEqualTo("AI");
+        when(system.forAttempt(attemptId)).thenReturn(List.of());
+        when(paid.reviews(attemptId)).thenReturn(List.of(new MockExaminerStore.Review(
+                UUID.randomUUID(), UUID.randomUUID(), graded.id(), "WRITING", "TASK_1", UUID.randomUUID(),
+                "COMPLETED", UUID.randomUUID(), new BigDecimal("7"), "Teacher comments", Instant.now(), 0)));
+        assertThat(json.valueToTree(assembler.sections(attemptId, resultId).getFirst().essays().getFirst())
+                .path("gradedBy").asText()).isEqualTo("EXAMINER");
+    }
 
     @Test
     void listsEveryQuestionWithBothAnswersAndEveryEssayWithItsComments() {
@@ -89,7 +125,8 @@ class PlacementReportAssemblerTest {
         assertThat(task1.feedback().summary()).isEqualTo("Thiếu overview.");
         assertThat(task1.feedback().criteria()).containsExactly(new PlacementResult.Criterion("TA", 5.5, "Chưa có overview."));
         assertThat(task1.feedback().focus()).containsExactly("Overview Writing");
-        assertThat(report.get(1).essays().get(1)).isEqualTo(new PlacementResult.Essay("TASK_2", 0.0, false, null));
+        assertThat(report.get(1).essays().get(1)).isEqualTo(new PlacementResult.Essay("TASK_2", 0.0, false, null, null));
+        assertThat(json.valueToTree(report.get(1).essays().get(1)).path("gradedBy").isNull()).isTrue();
 
         assertThat(report.get(2).questions()).isEmpty();
         assertThat(report.get(2).essays()).isEmpty();
@@ -100,7 +137,7 @@ class PlacementReportAssemblerTest {
         PlacementResult.Essay essay = essayFor(new GateEssayJobStore.JobState(graded.id(), "COMPLETED",
                 new BigDecimal("6.5")));
 
-        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", 6.5, true, null));
+        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", 6.5, true, null, "AI"));
     }
 
     @Test
@@ -108,7 +145,7 @@ class PlacementReportAssemblerTest {
         PlacementResult.Essay essay = essayFor(new GateEssayJobStore.JobState(graded.id(), "COMPLETED", null,
                 "{\"summary\":\"Không dùng.\"}"));
 
-        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", null, true, null));
+        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", null, true, null, null));
     }
 
     @Test
@@ -116,7 +153,7 @@ class PlacementReportAssemblerTest {
         PlacementResult.Essay essay = essayFor(new GateEssayJobStore.JobState(graded.id(), "PROCESSING",
                 new BigDecimal("6.0")));
 
-        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", null, true, null));
+        assertThat(essay).isEqualTo(new PlacementResult.Essay("TASK_1", null, true, null, null));
     }
 
     private PlacementResult.Essay essayFor(GateEssayJobStore.JobState job) {

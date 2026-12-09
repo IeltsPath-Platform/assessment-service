@@ -80,7 +80,7 @@ public class GetPlacementResultUseCase {
                         criterion.path("comment").isTextual() ? criterion.path("comment").asText() : null));
             }
             return new PlacementResult.SpeakingFeedback(data.path("summary").isTextual()
-                    ? data.path("summary").asText() : null, criteria);
+                    ? data.path("summary").asText() : null, criteria, grade.band() == null ? null : "AI");
         } catch (Exception ignored) {
             return null;
         }
