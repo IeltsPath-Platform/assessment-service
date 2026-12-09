@@ -50,9 +50,18 @@ public class HumanReviewCompletedAnnouncer {
                          List<HumanReviewCompletedV1.Criterion> criteria,
                          List<HumanReviewCompletedV1.ErrorCodeCount> errorCodes,
                          List<HumanReviewCompletedV1.ChecklistItem> checklist, Instant occurredAt) {
+        announce(learnerId, reviewSubmissionId, sourceSubmissionId, criteria, errorCodes, checklist, null, occurredAt);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void announce(UUID learnerId, UUID reviewSubmissionId, UUID sourceSubmissionId,
+                         List<HumanReviewCompletedV1.Criterion> criteria,
+                         List<HumanReviewCompletedV1.ErrorCodeCount> errorCodes,
+                         List<HumanReviewCompletedV1.ChecklistItem> checklist,
+                         List<HumanReviewCompletedV1.ChecklistItem> taskPoints, Instant occurredAt) {
         UUID eventId = UUID.randomUUID();
         var event = new HumanReviewCompletedV1(eventId, HumanReviewCompletedV1.EVENT_TYPE, occurredAt, learnerId,
-                reviewSubmissionId, sourceSubmissionId, criteria, errorCodes, checklist);
+                reviewSubmissionId, sourceSubmissionId, criteria, errorCodes, checklist, taskPoints);
         try {
             outbox.save(OutboxEvent.pending(eventId, AGGREGATE_TYPE, reviewSubmissionId.toString(),
                     HumanReviewCompletedV1.EVENT_TYPE, json.writeValueAsString(event), occurredAt));

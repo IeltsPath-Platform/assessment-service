@@ -12,15 +12,16 @@ import java.util.UUID;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record HumanReviewResponse(UUID requestId, UUID reviewSubmissionId, String status, BigDecimal band,
                                  JsonNode criteria, List<String> errorCodes, String feedback, JsonNode annotations,
-                                 UUID examinerId, JsonNode speakingDetail, JsonNode checklist, boolean systemSent) {
+                                 UUID examinerId, JsonNode speakingDetail, JsonNode checklist, boolean systemSent,
+                                 JsonNode taskPoints) {
     public static HumanReviewResponse created(HumanReviewStore.Review review, boolean systemSent) {
         return new HumanReviewResponse(review.requestId(), review.reviewSubmissionId(), review.status(), null,
-                null, null, null, null, null, null, null, systemSent);
+                null, null, null, null, null, null, null, systemSent, null);
     }
 
     public static HumanReviewResponse result(HumanReviewStore.ReviewResult result) {
         return new HumanReviewResponse(null, result.reviewSubmissionId(), result.status(), result.band(),
                 result.criteria(), result.errorCodes(), result.feedback(), result.annotations(), result.examinerId(),
-                result.speakingDetail(), result.checklist(), result.systemSent());
+                result.speakingDetail(), result.checklist(), result.systemSent(), result.taskPoints());
     }
 }

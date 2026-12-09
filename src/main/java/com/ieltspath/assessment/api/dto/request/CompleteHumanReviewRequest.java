@@ -30,8 +30,14 @@ public record CompleteHumanReviewRequest(
         /** Speaking only: notes pinned to a moment, per-question comments and a structured summary. */
         @Valid SpeakingReviewDetailRequest speakingDetail,
         /** Short writing only: PASS or FAIL for each item of the review's checklist. */
-        @Size(max = 100) List<@Valid @NotNull ChecklistJudgment> checklist
+        @Size(max = 100) List<@Valid @NotNull ChecklistJudgment> checklist,
+        @Size(max = 4, message = "Bài viết chỉ có tối đa 4 KP của đề cần đánh giá.") List<@Valid @NotNull ChecklistJudgment> taskPoints
 ) {
+    public CompleteHumanReviewRequest(BigDecimal band, List<Criterion> criteria, List<String> errorCodes, String feedback,
+                                      List<Annotation> annotations, SpeakingReviewDetailRequest speakingDetail,
+                                      List<ChecklistJudgment> checklist) {
+        this(band, criteria, errorCodes, feedback, annotations, speakingDetail, checklist, null);
+    }
     public CompleteHumanReviewRequest(BigDecimal band, List<Criterion> criteria, List<String> errorCodes, String feedback,
                                       List<Annotation> annotations, SpeakingReviewDetailRequest speakingDetail) {
         this(band, criteria, errorCodes, feedback, annotations, speakingDetail, null);
@@ -55,7 +61,8 @@ public record CompleteHumanReviewRequest(
 
     /** The examiner's judgment of one checklist item: PASS or FAIL. */
     public record ChecklistJudgment(@NotBlank @Size(max = 120) String code,
-                                    @NotNull @Pattern(regexp = "PASS|FAIL") String judgment) {}
+                                    @NotNull(message = "Hãy chọn Đạt hoặc Chưa đạt.")
+                                    @Pattern(regexp = "PASS|FAIL", message = "Hãy chọn Đạt hoặc Chưa đạt.") String judgment) {}
 
     /**
      * A review that sends a checklist is a short writing review and needs at least one judgment; every other review needs
@@ -86,6 +93,9 @@ public record CompleteHumanReviewRequest(
                         .toList(),
                 feedback, speakingDetailJson,
                 checklist == null ? null : checklist.stream()
+                        .map(item -> new CompleteHumanReviewCommand.ChecklistJudgment(item.code(), item.judgment()))
+                        .toList(),
+                taskPoints == null ? null : taskPoints.stream()
                         .map(item -> new CompleteHumanReviewCommand.ChecklistJudgment(item.code(), item.judgment()))
                         .toList());
     }

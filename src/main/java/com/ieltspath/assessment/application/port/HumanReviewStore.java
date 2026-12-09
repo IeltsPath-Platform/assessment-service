@@ -24,7 +24,16 @@ public interface HumanReviewStore {
      * {@code checklist} judgments instead; every other review has a null {@code checklist}.
      */
     Optional<Completed> complete(UUID jobId, UUID examinerId, BigDecimal band, JsonNode criteria, List<String> errorCodes,
-                                 String feedback, JsonNode annotations, JsonNode speakingDetail, JsonNode checklist);
+                                 String feedback, JsonNode annotations, JsonNode speakingDetail, JsonNode checklist,
+                                 JsonNode taskPoints);
+
+    default Optional<Completed> complete(UUID jobId, UUID examinerId, BigDecimal band, JsonNode criteria,
+                                         List<String> errorCodes, String feedback, JsonNode annotations,
+                                         JsonNode speakingDetail, JsonNode checklist) {
+        return complete(jobId, examinerId, band, criteria, errorCodes, feedback, annotations, speakingDetail, checklist, null);
+    }
+
+    Optional<List<String>> taskPointCodesOf(UUID jobId);
 
     /**
      * The codes of the checklist items of a short writing review job, in the order they were requested; empty when the job
@@ -91,7 +100,13 @@ public interface HumanReviewStore {
      */
     record ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
                         List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId,
-                        JsonNode speakingDetail, JsonNode checklist, boolean systemSent) {
+                        JsonNode speakingDetail, JsonNode checklist, boolean systemSent, JsonNode taskPoints) {
+        public ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
+                            List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId,
+                            JsonNode speakingDetail, JsonNode checklist, boolean systemSent) {
+            this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId,
+                    speakingDetail, checklist, systemSent, null);
+        }
         public ReviewResult(UUID reviewSubmissionId, String status, BigDecimal band, JsonNode criteria,
                             List<String> errorCodes, String feedback, JsonNode annotations, UUID examinerId,
                             JsonNode speakingDetail, JsonNode checklist) {

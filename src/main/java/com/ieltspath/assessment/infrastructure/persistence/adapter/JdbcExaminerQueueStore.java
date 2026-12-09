@@ -144,12 +144,14 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                   COALESCE(l.text_payload,h.essay_text) AS essay,
                   COALESCE(i.answer_snapshot->'answerSpec'->>'task',l.prompt_snapshot->>'task',h.task) AS task,
                   h.rubric_snapshot::text AS rubric,h.source,h.prompt_snapshot->'images' AS images,
-                  j.skill,h.recordings::text AS recordings,(h.prompt_snapshot->'checklist')::text AS checklist
+                  j.skill,h.recordings::text AS recordings,(h.prompt_snapshot->'checklist')::text AS checklist,
+                  (h.prompt_snapshot->'taskPoints')::text AS task_points
                 """+FROM+" WHERE j.id=:id AND j.grading_mode='HUMAN'",Map.of("id",id), (r,n) -> {
             JsonNode rubric = null;
             List<PromptImage> images = List.of();
             List<Recording> recordings = new ArrayList<>();
             List<ChecklistItem> checklist = new ArrayList<>();
+            List<ChecklistItem> taskPoints = new ArrayList<>();
             try {
                 if (r.getString("rubric") != null) rubric = json.readTree(r.getString("rubric"));
                 if (r.getString("images") != null) images = PromptImage.listOf(json.readTree(r.getString("images")));
@@ -166,12 +168,17 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                                 recording.path("question").asText(""), recording.path("durationMs").asLong()));
                     }
                 }
+                if (r.getString("task_points") != null && ("TASK_1".equals(r.getString("task")) || "TASK_2".equals(r.getString("task")))) {
+                    for (JsonNode item : json.readTree(r.getString("task_points"))) {
+                        taskPoints.add(new ChecklistItem(item.path("code").asText(), item.path("criterion").asText()));
+                    }
+                }
             } catch (java.io.IOException exception) {
                 throw new IllegalStateException("Stored rubric or prompt snapshot is invalid", exception);
             }
             return new Essay(id,r.getObject("attempt_id",UUID.class),r.getObject("attempt_item_id",UUID.class),
                     r.getString("prompt"),r.getString("essay"),r.getString("task"),rubric,r.getString("source"),images,
-                    r.getString("skill"),recordings,checklist);
+                    r.getString("skill"),recordings,checklist,taskPoints);
         }).stream().findFirst();
     }
     @Override @Transactional(propagation=Propagation.MANDATORY)

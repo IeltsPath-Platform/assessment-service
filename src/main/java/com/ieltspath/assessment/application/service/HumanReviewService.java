@@ -79,6 +79,7 @@ public class HumanReviewService {
             throw new InvalidAssessmentStateException("Hãy chọn giáo viên hoặc cung cấp lý do hệ thống gửi bài hợp lệ, không được chọn cả hai.");
         }
         requireObject(review.promptSnapshot(), "promptSnapshot");
+        requireTaskPointItems(review);
         if (SHORT.equals(review.task())) requireChecklistItems(review.promptSnapshot());
         else requireObject(review.rubric(), "rubric");
         if (SPEAKING.equals(review.skill())) requireOwnedRecordings(review);
@@ -118,6 +119,28 @@ public class HumanReviewService {
         }
     }
 
+    private static void requireTaskPointItems(HumanReviewStore.CreateReview review) {
+        JsonNode items = review.promptSnapshot().get("taskPoints");
+        if (items == null || items.isNull()) return;
+        if (!"WRITING".equals(review.skill()) || !("TASK_1".equals(review.task()) || "TASK_2".equals(review.task()))
+                || !("LESSON".equals(review.source()) || "PRACTICE".equals(review.source()))
+                || !items.isArray() || items.isEmpty() || items.size() > 4) {
+            throw new InvalidAssessmentStateException("KP của đề chỉ dùng cho bài luyện Writing dài, từ 1 đến 4 mục.");
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        for (JsonNode item : items) {
+            String code = item.path("code").asText("");
+            try {
+                if (!UUID.fromString(code).toString().equals(code) || !codes.add(code)
+                        || !item.path("criterion").isTextual() || item.path("criterion").asText().isBlank()) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException invalid) {
+                throw new InvalidAssessmentStateException("Mỗi KP của đề cần có mã hợp lệ, không trùng và nội dung đánh giá.");
+            }
+        }
+    }
+
     /**
      * Every recording of a Speaking review must be one of the learner's own recordings (practice work, or a mock exam for a
      * review of one): the examiner is later given a signed URL for the key, so a key that belongs to somebody else must
@@ -153,7 +176,7 @@ public class HumanReviewService {
                 : result.errorCodes().stream().filter(approved::contains).toList();
         return new HumanReviewStore.ReviewResult(result.reviewSubmissionId(), result.status(), result.band(),
                 result.criteria(), codes, result.feedback(), withoutUnapprovedCodes(result.annotations(), approved),
-                result.examinerId(), result.speakingDetail(), result.checklist(), result.systemSent());
+                result.examinerId(), result.speakingDetail(), result.checklist(), result.systemSent(), result.taskPoints());
     }
 
     /**
@@ -173,6 +196,8 @@ public class HumanReviewService {
         Optional<List<String>> checklistCodes = store.checklistCodesOf(jobId);
         List<CompleteHumanReviewCommand.ChecklistJudgment> checklist = checklistCodes.isPresent()
                 ? orderedChecklist(request, checklistCodes.get()) : requireBandedShape(request);
+        List<CompleteHumanReviewCommand.ChecklistJudgment> taskPoints = orderedTaskPoints(request.taskPoints(),
+                store.taskPointCodesOf(jobId));
         List<String> errorCodes = request.errorCodes() == null ? List.of() : request.errorCodes();
         List<CompleteHumanReviewCommand.Annotation> annotations =
                 request.annotations() == null ? List.of() : request.annotations();
@@ -193,8 +218,12 @@ public class HumanReviewService {
         String feedback = checklist != null && (request.feedback() == null || request.feedback().isBlank())
                 ? null : request.feedback();
         // Only the call that finished the review tells the learner; a repeated request finds it already announced.
-        store.complete(jobId, examinerId, request.band(), criteria, errorCodes, feedback, marked,
-                        request.speakingDetail(), judged)
+        var completed = taskPoints == null
+                ? store.complete(jobId, examinerId, request.band(), criteria, errorCodes, feedback, marked,
+                    request.speakingDetail(), judged)
+                : store.complete(jobId, examinerId, request.band(), criteria, errorCodes, feedback, marked,
+                    request.speakingDetail(), judged, json.valueToTree(taskPoints));
+        completed
                 .ifPresent(done -> {
                     Instant now = Instant.now();
                     completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
@@ -204,10 +233,38 @@ public class HumanReviewService {
                     // Learning decides what the grade counts for: a Writing review of a lesson or Practice essay, or a Speaking
                     // answer of a lesson's practice attempt. A short writing review has no criteria and carries its
                     // checklist judgments instead.
-                    learningAnnouncer.announce(done.learnerId(), done.reviewSubmissionId(), done.sourceSubmissionId(),
-                            request.criteria() == null ? List.of() : criterionBands(request.criteria()),
-                            countedErrorCodes(errorCodes, annotations), eventChecklist(checklist), now);
+                    if (taskPoints == null) {
+                        learningAnnouncer.announce(done.learnerId(), done.reviewSubmissionId(), done.sourceSubmissionId(),
+                                request.criteria() == null ? List.of() : criterionBands(request.criteria()),
+                                countedErrorCodes(errorCodes, annotations), eventChecklist(checklist), now);
+                    } else {
+                        learningAnnouncer.announce(done.learnerId(), done.reviewSubmissionId(), done.sourceSubmissionId(),
+                                criterionBands(request.criteria()), countedErrorCodes(errorCodes, annotations),
+                                null, eventChecklist(taskPoints), now);
+                    }
                 });
+    }
+
+    private static List<CompleteHumanReviewCommand.ChecklistJudgment> orderedTaskPoints(
+            List<CompleteHumanReviewCommand.ChecklistJudgment> given, Optional<List<String>> expected) {
+        if (expected.isEmpty()) {
+            if (given != null) throw new InvalidAssessmentStateException("Bài này không có KP của đề để đánh giá.");
+            return null;
+        }
+        if (given == null || given.size() != expected.get().size() || given.isEmpty() || given.size() > 4) {
+            throw new InvalidAssessmentStateException("Hãy chọn Đạt hoặc Chưa đạt cho mọi KP của đề.");
+        }
+        Map<String, CompleteHumanReviewCommand.ChecklistJudgment> byCode = new HashMap<>();
+        for (var item : given) {
+            if (item == null || item.code() == null || item.judgment() == null || !JUDGMENTS.contains(item.judgment())
+                    || byCode.put(item.code(), item) != null) {
+                throw new InvalidAssessmentStateException("Mỗi KP của đề phải được đánh Đạt hoặc Chưa đạt đúng một lần.");
+            }
+        }
+        if (!byCode.keySet().equals(Set.copyOf(expected.get()))) {
+            throw new InvalidAssessmentStateException("Danh sách KP đánh giá không khớp với KP của đề.");
+        }
+        return expected.get().stream().map(byCode::get).toList();
     }
 
     /**

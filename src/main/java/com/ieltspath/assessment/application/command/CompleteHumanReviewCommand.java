@@ -11,7 +11,12 @@ import java.util.List;
 public record CompleteHumanReviewCommand(BigDecimal band, List<Criterion> criteria, List<String> errorCodes,
                                          List<Annotation> annotations, String feedback,
                                          com.fasterxml.jackson.databind.JsonNode speakingDetail,
-                                         List<ChecklistJudgment> checklist) {
+                                         List<ChecklistJudgment> checklist, List<ChecklistJudgment> taskPoints) {
+    public CompleteHumanReviewCommand(BigDecimal band, List<Criterion> criteria, List<String> errorCodes,
+                                      List<Annotation> annotations, String feedback,
+                                      com.fasterxml.jackson.databind.JsonNode speakingDetail, List<ChecklistJudgment> checklist) {
+        this(band, criteria, errorCodes, annotations, feedback, speakingDetail, checklist, null);
+    }
     public CompleteHumanReviewCommand(BigDecimal band, List<Criterion> criteria, List<String> errorCodes,
                                       List<Annotation> annotations, String feedback,
                                       com.fasterxml.jackson.databind.JsonNode speakingDetail) {
