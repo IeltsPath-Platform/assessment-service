@@ -11,6 +11,7 @@ import com.ieltspath.events.assessment.GradingCompletedV1;
 import com.ieltspath.events.assessment.GradingDueSoonV1;
 import com.ieltspath.events.assessment.GradingExpiryV1;
 import com.ieltspath.events.assessment.GradingOverdueV1;
+import com.ieltspath.events.assessment.GradingPoolWaitingV1;
 import com.ieltspath.events.assessment.GradingRequestedV1;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
@@ -29,6 +30,7 @@ class AssessmentOutboxConfig {
     static final Map<String, String> ROUTING_KEYS = Map.of(
             AssessmentCompletedV2.EVENT_TYPE, AssessmentMessaging.COMPLETED_ROUTING_KEY,
             GradingOverdueV1.EVENT_TYPE, AssessmentMessaging.GRADING_OVERDUE_ROUTING_KEY,
+            GradingPoolWaitingV1.EVENT_TYPE, AssessmentMessaging.GRADING_POOL_WAITING_ROUTING_KEY,
             GradingExpiryV1.EVENT_TYPE, AssessmentMessaging.GRADING_EXPIRY_ROUTING_KEY,
             GradingDueSoonV1.EVENT_TYPE, AssessmentMessaging.GRADING_DUE_SOON_ROUTING_KEY,
             GradingRequestedV1.EVENT_TYPE, AssessmentMessaging.GRADING_REQUESTED_ROUTING_KEY,

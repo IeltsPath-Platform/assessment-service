@@ -84,6 +84,22 @@ class AssessmentOutboxIntegrationTest {
     @Autowired TopicExchange assessmentEventsExchange;
 
     @Test
+    void poolDigestWaitsInADurableQueueBeforeNotificationStarts() {
+        String queue = "notification.grading-pool-waiting.v1";
+        assertNotNull(amqpAdmin.getQueueInfo(queue));
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,retry_count)
+                VALUES (?,'GradingPool',?,'assessment.grading-pool-waiting.v1','{}'::jsonb,CURRENT_TIMESTAMP,0)
+                """, id, "hour:2026-12-09T09:00:00Z");
+        relay.publishPendingBatch();
+        Message message = rabbitTemplate.receive(queue, 5000);
+        assertNotNull(message);
+        assertEquals(id.toString(), message.getMessageProperties().getMessageId());
+        assertNotNull(jdbc.queryForObject("SELECT published_at FROM outbox_events WHERE id=?", java.sql.Timestamp.class, id));
+    }
+
+    @Test
     void finalizedResultAndItsOutboxEventCommitTogether() {
         UUID resultId = seedGradedDraftResult();
 

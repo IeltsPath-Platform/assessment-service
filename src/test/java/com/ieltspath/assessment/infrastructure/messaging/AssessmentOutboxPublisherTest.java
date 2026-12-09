@@ -79,6 +79,14 @@ class AssessmentOutboxPublisherTest {
     }
 
     @Test
+    void routesPoolDigestsToNotification() {
+        brokerAcknowledges();
+        publisher.publish(event("assessment.grading-pool-waiting.v1", null));
+        verify(rabbit).send(eq(AssessmentMessaging.EXCHANGE), eq("assessment.grading-pool-waiting.v1"),
+                any(Message.class), any(CorrelationData.class));
+    }
+
+    @Test
     void everyKnownEventTypeHasARouteAndAnUnknownOneIsFailedAtOnce() {
         brokerAcknowledges();
         AssessmentOutboxConfig.ROUTING_KEYS.keySet().forEach(type -> publisher.publish(event(type, null)));

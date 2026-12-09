@@ -8,6 +8,7 @@ import com.ieltspath.events.assessment.GradingExpiryLearningTopology;
 import com.ieltspath.events.assessment.GradingExpiryRefundTopology;
 import com.ieltspath.events.assessment.GradingExpiryTopology;
 import com.ieltspath.events.assessment.GradingOverdueTopology;
+import com.ieltspath.events.assessment.GradingPoolWaitingTopology;
 import com.ieltspath.events.assessment.GradingRequestedTopology;
 
 import org.springframework.amqp.core.Declarables;
@@ -41,6 +42,11 @@ public class AssessmentMessagingConfiguration {
     @Bean
     Declarables gradingOverdueTopology() {
         return GradingOverdueTopology.declarables(AssessmentMessaging.EXCHANGE);
+    }
+
+    @Bean
+    Declarables gradingPoolWaitingTopology() {
+        return GradingPoolWaitingTopology.declarables(AssessmentMessaging.EXCHANGE);
     }
 
     /** Same reason, for the learner's "this review will be closed" and "was closed" notices. */
