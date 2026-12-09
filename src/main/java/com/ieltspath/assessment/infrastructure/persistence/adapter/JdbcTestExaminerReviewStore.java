@@ -15,6 +15,13 @@ import java.util.UUID;
 
 @Repository
 public class JdbcTestExaminerReviewStore implements TestExaminerReviewStore {
+    private static final String LEGACY_JOBS = """
+            FROM grading_jobs j JOIN learner_submissions l ON l.id=j.submission_id
+            JOIN attempt_items i ON i.id=l.attempt_item_id JOIN attempt_sections s ON s.id=i.attempt_section_id
+            JOIN assessment_attempts a ON a.id=s.attempt_id
+            WHERE j.grading_mode='HUMAN' AND j.status IN ('QUEUED','PROCESSING')
+              AND j.reason IN ('LLM_FAILED','LLM_QUOTA','LLM_NOT_CONFIGURED','COURSE_GATE_POLICY')
+            """;
     private static final String REVIEWS = """
             SELECT t.review_submission_id,t.attempt_id,t.attempt_item_id,h.source_submission_id,h.learner_id,
                 CASE WHEN j.status='COMPLETED' THEN 'DONE' ELSE 'PENDING' END AS status,
@@ -55,18 +62,18 @@ public class JdbcTestExaminerReviewStore implements TestExaminerReviewStore {
                       AND j.status IN ('QUEUED','PROCESSING'))
                 """,Boolean.class,learnerId,packageVersionId));
     }
-    @Override public List<LegacyJob> lockLegacyJobs(int limit) {
-        return jdbc.query("""
-                SELECT j.id,s.attempt_id,i.id AS item_id,l.id AS submission_id,a.attempt_type,j.reason
-                FROM grading_jobs j JOIN learner_submissions l ON l.id=j.submission_id
-                JOIN attempt_items i ON i.id=l.attempt_item_id JOIN attempt_sections s ON s.id=i.attempt_section_id
-                JOIN assessment_attempts a ON a.id=s.attempt_id
-                WHERE j.grading_mode='HUMAN' AND j.status IN ('QUEUED','PROCESSING')
-                  AND j.reason IN ('LLM_FAILED','LLM_QUOTA','LLM_NOT_CONFIGURED','COURSE_GATE_POLICY')
+    @Override public List<UUID> legacyJobIds(int limit) {
+        return jdbc.query("SELECT j.id " + LEGACY_JOBS + """
                 ORDER BY CASE WHEN a.attempt_type IN ('TOPIC_GATE','COURSE_GATE','OFFICIAL_PRACTICE') THEN 0 ELSE 1 END,
-                    j.created_at,j.id LIMIT ? FOR UPDATE OF j SKIP LOCKED
-                """, (r,n) -> new LegacyJob(r.getObject("id",UUID.class),r.getObject("attempt_id",UUID.class),
-                r.getObject("item_id",UUID.class),r.getObject("submission_id",UUID.class),r.getString("attempt_type"),r.getString("reason")),limit);
+                    j.created_at,j.id LIMIT ?
+                """, (r,n) -> r.getObject("id",UUID.class),limit);
+    }
+    @Override public Optional<LegacyJob> lockLegacyJob(UUID jobId) {
+        return jdbc.query("SELECT j.id,s.attempt_id,i.id AS item_id,l.id AS submission_id,a.attempt_type,j.reason "
+                + LEGACY_JOBS + " AND j.id=? FOR UPDATE OF j SKIP LOCKED",
+                (r,n) -> new LegacyJob(r.getObject("id",UUID.class),r.getObject("attempt_id",UUID.class),
+                r.getObject("item_id",UUID.class),r.getObject("submission_id",UUID.class),r.getString("attempt_type"),r.getString("reason")),jobId)
+                .stream().findFirst();
     }
     @Override public void cancelLegacy(UUID jobId) {
         jdbc.update("UPDATE grading_jobs SET status='CANCELLED' WHERE id=? AND status IN ('QUEUED','PROCESSING')",jobId);

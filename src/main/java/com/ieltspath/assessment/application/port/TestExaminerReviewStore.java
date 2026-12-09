@@ -13,7 +13,9 @@ public interface TestExaminerReviewStore {
     List<Review> forAttempt(UUID attemptId);
     Optional<Review> find(UUID reviewId);
     boolean hasPendingCourseTest(UUID learnerId, UUID packageVersionId);
-    List<LegacyJob> lockLegacyJobs(int limit);
+    /** A bounded candidate snapshot; workers must recheck and claim each job in its own transaction. */
+    List<UUID> legacyJobIds(int limit);
+    Optional<LegacyJob> lockLegacyJob(UUID jobId);
     void cancelLegacy(UUID jobId);
 
     record Essay(UUID submissionId, UUID attemptId, UUID itemId, UUID learnerId, String attemptType,
