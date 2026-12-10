@@ -43,11 +43,28 @@ public class JdbcGradingExpiryStore implements GradingExpiryStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public List<ExpiringJob> claimPoolToCancel(Instant sentBefore, int limit) {
+        return jdbc.query("""
+                SELECT j.id,j.user_id,j.requested_examiner_id,j.skill,h.source_submission_id
+                FROM grading_jobs j JOIN human_review_submissions h ON h.id=j.human_review_submission_id
+                WHERE """ + SystemReviewSql.learnerFallback("j", "h") + """
+                  AND j.status IN ('QUEUED','PROCESSING') AND j.created_at<=:before
+                ORDER BY j.created_at,j.id LIMIT :limit FOR UPDATE OF j SKIP LOCKED
+                """, new MapSqlParameterSource("before", Timestamp.from(sentBefore)).addValue("limit", limit),
+                JdbcGradingExpiryStore::job);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void cancel(Collection<UUID> jobIds, Instant at) {
         if (jobIds.isEmpty()) return;
         var args = new MapSqlParameterSource("ids", jobIds).addValue("at", Timestamp.from(at));
-        jdbc.update("UPDATE grading_jobs j SET status='CANCELLED',auto_cancelled_at=:at WHERE " + OPEN_REVIEW
+        jdbc.update("UPDATE grading_jobs j SET status='CANCELLED',auto_cancelled_at=:at WHERE "
+                + "j.grading_mode='HUMAN' AND COALESCE(j.reason,'')<>'QA_SAMPLE' AND j.status IN ('QUEUED','PROCESSING')"
                 + " AND j.id IN (:ids)", args);
+        jdbc.update("UPDATE human_review_submissions h SET fallback_closed=true FROM grading_jobs j "
+                + "WHERE h.id=j.human_review_submission_id AND j.id IN (:ids) AND j.status='CANCELLED' AND "
+                + SystemReviewSql.learnerFallback("j", "h"), args);
         jdbc.update("""
                 UPDATE human_reviews SET draft_payload=NULL,draft_saved_at=NULL
                 WHERE grading_job_id IN (:ids) AND status<>'COMPLETED'

@@ -29,6 +29,7 @@ class SystemHumanReviewIntegrationTest extends ExaminerIntegrationSupport {
     @Autowired DueSoonNoticeStore dueSoon;
     @Autowired OverdueNoticeStore overdue;
     @Autowired GradingExpiryStore expiry;
+    @Autowired ExpireUngradedReviewsUseCase expire;
     @Autowired SpeakingRecordingStore recordings;
     @Autowired JdbcDeletedUserStore deletedUsers;
     @Autowired com.ieltspath.assessment.application.port.HumanReviewStore humanReviews;
@@ -86,6 +87,19 @@ class SystemHumanReviewIntegrationTest extends ExaminerIntegrationSupport {
     }
 
     @Test
+    void learnerJobKeepsItsPoolIdentityWhenAnExaminerClaimsIt() throws Exception {
+        UUID job = job(create(request()));
+        mvc.perform(get("/api/assessments/grading-jobs/mine").header("Authorization", learnerBearer()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].systemSent").value(true))
+                .andExpect(jsonPath("$[0].claimedAt").doesNotExist());
+        claim(job, examiner).andExpect(status().isOk());
+        mvc.perform(get("/api/assessments/grading-jobs/mine").header("Authorization", learnerBearer()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].systemSent").value(true))
+                .andExpect(jsonPath("$[0].claimedAt").isNotEmpty())
+                .andExpect(jsonPath("$[0].canChoose").value(false));
+    }
+
+    @Test
     void concurrentClaimsHaveExactlyOneWinner() throws Exception {
         UUID job = job(create(request()));
         CountDownLatch ready = new CountDownLatch(2);
@@ -128,20 +142,134 @@ class SystemHumanReviewIntegrationTest extends ExaminerIntegrationSupport {
     }
 
     @Test
-    void learnerCannotChooseCancelOrKeepWaitingForASystemReview() throws Exception {
+    void learnerCanCancelButCannotChooseOrKeepWaitingForAPracticePoolReview() throws Exception {
         UUID review = create(request());
         UUID job = job(review);
         mvc.perform(get("/api/assessments/grading-jobs/mine").header("Authorization", learnerBearer()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].state").value("IN_POOL"))
-                .andExpect(jsonPath("$[0].canChoose").value(false)).andExpect(jsonPath("$[0].canCancel").value(false))
-                .andExpect(jsonPath("$[0].deadline").doesNotExist()).andExpect(jsonPath("$[0].cancelAt").doesNotExist());
+                .andExpect(jsonPath("$[0].canChoose").value(false)).andExpect(jsonPath("$[0].canCancel").value(true))
+                .andExpect(jsonPath("$[0].deadline").doesNotExist()).andExpect(jsonPath("$[0].cancelAt").exists());
         mvc.perform(post("/api/assessments/grading-jobs/{id}/examiner", job).header("Authorization", learnerBearer())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"examinerId\":\"" + examiner + "\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(poolMessage()));
         mvc.perform(post("/api/assessments/grading-jobs/{id}/keep-waiting", job).header("Authorization", learnerBearer()))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(poolMessage()));
         mvc.perform(post("/internal/assessments/human-reviews/{id}/cancel", review).header("Authorization", learnerBearer()))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(poolMessage()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void overduePoolReviewClosesOnceAndDropsTheClaimedDraft() throws Exception {
+        UUID review = create(request());
+        UUID job = job(review);
+        claim(job, examiner).andExpect(status().isOk());
+        saveDraft(job, examiner).andExpect(status().isNoContent());
+        jdbc.update("UPDATE grading_jobs SET created_at=CURRENT_TIMESTAMP-INTERVAL '95 hours' WHERE id=?", job);
+        assertEquals(0, expire.cancel(Instant.now()));
+        jdbc.update("UPDATE grading_jobs SET created_at=CURRENT_TIMESTAMP-INTERVAL '97 hours' WHERE id=?", job);
+        assertEquals(1, expire.cancel(Instant.now()));
+        assertEquals(0, expire.cancel(Instant.now()));
+        assertEquals("CANCELLED", jdbc.queryForObject("SELECT status FROM grading_jobs WHERE id=?", String.class, job));
+        assertEquals(0, count("SELECT count(*) FROM human_reviews WHERE grading_job_id=? AND draft_payload IS NOT NULL", job));
+        assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE event_type='assessment.grading-expiry.v1'"));
+        var event = json.readTree(jdbc.queryForObject("SELECT payload::text FROM outbox_events WHERE event_type='assessment.grading-expiry.v1'", String.class));
+        assertTrue(event.path("examinerId").isNull() || event.path("examinerId").isMissingNode());
+        assertEquals(review.toString(), event.path("gradingJobId").asText());
+        complete(job, examiner).andExpect(status().isConflict());
+    }
+
+    @Test
+    void poolExpirySkipsTestMockQaAndLegacyAttemptJobs() throws Exception {
+        for (String source : List.of("TEST", "MOCK")) {
+            UUID review = create(request());
+            jdbc.update("UPDATE human_review_submissions SET source=? WHERE id=?", source, review);
+            mvc.perform(post("/internal/assessments/human-reviews/{id}/cancel", review).header("Authorization", learnerBearer()))
+                    .andExpect(status().isBadRequest());
+        }
+        UUID qa = job(create(request()));
+        jdbc.update("UPDATE grading_jobs SET reason='QA_SAMPLE' WHERE id=?", qa);
+        humanJob(courseEssay());
+        jdbc.update("UPDATE grading_jobs SET created_at=CURRENT_TIMESTAMP-INTERVAL '10 days'");
+        assertEquals(0, expire.cancel(Instant.now()));
+        assertEquals(0, count("SELECT count(*) FROM grading_jobs WHERE status='CANCELLED'"));
+        assertEquals(0, count("SELECT count(*) FROM outbox_events WHERE event_type='assessment.grading-expiry.v1'"));
+    }
+
+    @Test
+    void twoExpiryWorkersCloseEachPoolReviewOnce() throws Exception {
+        for (int i = 0; i < 4; i++) create(request());
+        jdbc.update("UPDATE grading_jobs SET created_at=CURRENT_TIMESTAMP-INTERVAL '97 hours'");
+        CountDownLatch go = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> { go.await(); return expire.cancel(Instant.now()); });
+            var second = workers.submit(() -> { go.await(); return expire.cancel(Instant.now()); });
+            go.countDown();
+            assertEquals(4, first.get(20, TimeUnit.SECONDS) + second.get(20, TimeUnit.SECONDS));
+        }
+        assertEquals(4, count("SELECT count(*) FROM outbox_events WHERE event_type='assessment.grading-expiry.v1'"));
+    }
+
+    @Test
+    void cancellingPoolReviewIsOwnedIdempotentAndAllowsANewRequestForTheSameAnswer() throws Exception {
+        ObjectNode request = request();
+        UUID review = create(request);
+        UUID job = job(review);
+        mvc.perform(post("/internal/assessments/human-reviews/{id}/cancel", review)
+                        .header("Authorization", "Bearer " + internalToken(other, "CUSTOMER")))
+                .andExpect(status().isNotFound());
+        claim(job, examiner).andExpect(status().isOk());
+        saveDraft(job, examiner).andExpect(status().isNoContent());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/internal/assessments/human-reviews/{id}/cancel", review).header("Authorization", learnerBearer()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        }
+        assertEquals(0, count("SELECT count(*) FROM human_reviews WHERE grading_job_id=? AND draft_payload IS NOT NULL", job));
+        assertEquals(0, count("SELECT count(*) FROM outbox_events WHERE event_type='assessment.grading-expiry.v1'"));
+        assertEquals(review, create(request));
+        request.put("requestId", UUID.randomUUID().toString());
+        UUID next = create(request);
+        assertNotEquals(review, next);
+        assertEquals(next, create(request));
+        claim(job(next), examiner).andExpect(status().isOk());
+        complete(job(next), examiner).andExpect(status().isNoContent());
+        mvc.perform(post("/internal/assessments/human-reviews/{id}/cancel", next).header("Authorization", learnerBearer()))
+                .andExpect(status().isConflict());
+        request.put("requestId", UUID.randomUUID().toString());
+        send(request).andExpect(status().isConflict());
+    }
+
+    @Test
+    void aClosedPoolReviewAllowsAChosenTeacherForTheSameAnswer() throws Exception {
+        org.mockito.Mockito.when(examinerDirectory.find(examiner)).thenReturn(java.util.Optional.of(
+                new com.ieltspath.assessment.application.port.ExaminerDirectory.Examiner(examiner, true, 10)));
+        ObjectNode request = request();
+        UUID closed = create(request);
+        mvc.perform(post("/internal/assessments/human-reviews/{id}/cancel", closed).header("Authorization", learnerBearer()))
+                .andExpect(status().isOk());
+        request.put("requestId", UUID.randomUUID().toString()).put("examinerId", examiner.toString());
+        request.remove("systemReason");
+
+        UUID chosen = create(request);
+
+        assertNotEquals(closed, chosen);
+        assertEquals(chosen, create(request));
+        assertEquals(1, count("SELECT count(*) FROM human_review_submissions WHERE source_submission_id=? AND NOT fallback_closed",
+                UUID.fromString(request.path("sourceSubmissionId").asText())));
+        assertEquals(1, count("SELECT count(*) FROM grading_jobs WHERE human_review_submission_id=? AND requested_examiner_id=? AND reason='HUMAN_CREDIT'", chosen, examiner));
+        request.put("requestId", UUID.randomUUID().toString());
+        send(request).andExpect(status().isConflict());
+    }
+
+    @Test
+    void anOpenPoolReviewStillBlocksAChosenTeacherForTheSameAnswer() throws Exception {
+        org.mockito.Mockito.when(examinerDirectory.find(examiner)).thenReturn(java.util.Optional.of(
+                new com.ieltspath.assessment.application.port.ExaminerDirectory.Examiner(examiner, true, 10)));
+        ObjectNode request = request();
+        create(request);
+        request.put("requestId", UUID.randomUUID().toString()).put("examinerId", examiner.toString());
+        request.remove("systemReason");
+        send(request).andExpect(status().isConflict());
+        assertEquals(1, count("SELECT count(*) FROM human_review_submissions"));
     }
 
     @Test

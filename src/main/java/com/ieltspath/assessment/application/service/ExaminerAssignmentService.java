@@ -27,6 +27,8 @@ public class ExaminerAssignmentService {
     private final ExaminerDirectory directory;
     private final ZoneId dayZone;
     private final GradingRequestAnnouncer announcer;
+    @Value("${assessment.grading-pool.expiry-hours:96}")
+    private int poolExpiryHours = 96;
 
     public ExaminerAssignmentService(ExaminerAssignmentStore store, ExaminerDirectory directory, GradingRequestAnnouncer announcer,
                                      @Value("${assessment.examiner.day-timezone:Asia/Ho_Chi_Minh}") String dayTimezone) {
@@ -105,10 +107,15 @@ public class ExaminerAssignmentService {
         ExaminerAssignmentStore.JobRef job = store.lockJob(jobId)
                 .filter(found -> found.learnerId().equals(learnerId))
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
-        requireLearnerChoice(job);
+        boolean fallback = job.systemSent() && learnerSource(job.source());
+        if (!fallback) requireLearnerChoice(job);
         if ("CANCELLED".equals(job.status())) return;
         if (!ExaminerAssignmentPolicy.isOpen(job.status())) {
             throw new RevisionConflictException("Bài nộp này đã được chấm xong.");
+        }
+        if (fallback) {
+            store.cancel(job.id());
+            return;
         }
         if (job.requestedExaminerId() == null || !ExaminerAssignmentPolicy.isOverdue(job.requestedAt(), Instant.now())) {
             throw new GradingCancelNotAllowedException(GradingCancelNotAllowedException.Reason.NOT_OVERDUE);
@@ -165,8 +172,10 @@ public class ExaminerAssignmentService {
                             : job.requestedAt().plus(ExaminerAssignmentPolicy.DEADLINE),
                     ExaminerAssignmentPolicy.canChoose(state, job.examinerChanges()),
                     Math.max(0, ExaminerAssignmentPolicy.MAX_CHANGES - job.examinerChanges()), job.createdAt(),
-                    job.band(), job.completedAt(), ExaminerAssignmentPolicy.canCancel(state, job.examinerChanges()),
-                    cancelAt(job, state), job.autoCancelledAt() != null, job.keptWaiting());
+                    job.band(), job.completedAt(), (job.systemSent() && learnerSource(job.source())
+                            && ExaminerAssignmentPolicy.isOpen(job.status()))
+                            || ExaminerAssignmentPolicy.canCancel(state, job.examinerChanges()),
+                    cancelAt(job, state), job.autoCancelledAt() != null, job.keptWaiting(), job.systemSent(), job.claimedAt());
         }).toList();
     }
 
@@ -201,12 +210,19 @@ public class ExaminerAssignmentService {
      * that notice, 48 hours after it is due to be sent). Exam attempts are never closed that way, and neither is a review the
      * learner chose to keep waiting for.
      */
-    private static Instant cancelAt(ExaminerAssignmentStore.MyJob job, ExaminerAssignmentPolicy.State state) {
+    private Instant cancelAt(ExaminerAssignmentStore.MyJob job, ExaminerAssignmentPolicy.State state) {
+        if (state == ExaminerAssignmentPolicy.State.IN_POOL && learnerSource(job.source())) {
+            return job.createdAt().plus(java.time.Duration.ofHours(Math.max(1, poolExpiryHours)));
+        }
         boolean open = state == ExaminerAssignmentPolicy.State.WAITING || state == ExaminerAssignmentPolicy.State.OVERDUE;
         if (!open || job.reviewSubmissionId() == null || job.keptWaiting()) return null;
         Instant noticeAt = job.overdueNotifiedAt() != null ? job.overdueNotifiedAt()
                 : job.requestedAt().plus(ExaminerAssignmentPolicy.DEADLINE);
         return noticeAt.plus(ExaminerAssignmentPolicy.EXPIRES_AFTER_NOTICE);
+    }
+
+    private static boolean learnerSource(String source) {
+        return "LESSON".equals(source) || "PRACTICE".equals(source);
     }
 
     /**
@@ -221,5 +237,5 @@ public class ExaminerAssignmentService {
                             ExaminerAssignmentPolicy.State state, UUID examinerId, Instant requestedAt, Instant deadline,
                             boolean canChoose, int changesLeft, Instant createdAt, java.math.BigDecimal band,
                             Instant completedAt, boolean canCancel, Instant cancelAt, boolean autoCancelled,
-                            boolean keptWaiting) {}
+                            boolean keptWaiting, boolean systemSent, Instant claimedAt) {}
 }

@@ -37,7 +37,19 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
     @Override
     @Transactional
     public Review create(CreateReview review) {
-        UUID id = UUID.randomUUID();
+        boolean fallback = review.examinerId() == null && review.systemReason() != null
+                && ("LESSON".equals(review.source()) || "PRACTICE".equals(review.source()));
+        var source = new MapSqlParameterSource("source", review.sourceSubmissionId())
+                .addValue("request", review.requestId());
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:source AS text), 0))", source, row -> { });
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM human_review_submissions WHERE request_id=:request)",
+                source, Boolean.class))) return resolveConflict(review);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM human_review_submissions "
+                + "WHERE source_submission_id=:source AND NOT fallback_closed)", source, Boolean.class))) {
+            throw new RevisionConflictException("Bài viết này đã có yêu cầu chấm bởi giám khảo.");
+        }
+        // Pool request, review and job share an id so consumers can correlate expiry without a remote read.
+        UUID id = fallback ? review.requestId() : UUID.randomUUID();
         List<UUID> inserted = jdbc.query("""
                 INSERT INTO human_review_submissions(id,request_id,learner_id,source_submission_id,source,skill,task,
                     prompt_snapshot,essay_text,rubric_snapshot,recordings)
@@ -52,7 +64,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                     status,idempotency_key,reason,requested_examiner_id,requested_at)
                 VALUES (:jobId,NULL,:submissionId,:learnerId,:skill,'HUMAN','QUEUED',:key,:reason,
                     :examiner,CASE WHEN CAST(:examiner AS uuid) IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)
-                """, new MapSqlParameterSource().addValue("jobId", UUID.randomUUID()).addValue("submissionId", id)
+                """, new MapSqlParameterSource().addValue("jobId", fallback ? id : UUID.randomUUID()).addValue("submissionId", id)
                 .addValue("learnerId", review.learnerId()).addValue("key", "human-review:" + review.requestId())
                 .addValue("skill", review.skill()).addValue("examiner", review.examinerId())
                 .addValue("reason", review.systemReason() == null ? "HUMAN_CREDIT" : review.systemReason()));

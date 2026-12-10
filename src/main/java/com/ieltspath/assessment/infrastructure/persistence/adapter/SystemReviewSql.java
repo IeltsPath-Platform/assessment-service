@@ -9,4 +9,8 @@ final class SystemReviewSql {
                 + alias + ".requested_examiner_id IS NULL AND " + alias
                 + ".reason IN ('LLM_FAILED','LLM_QUOTA','LLM_NOT_CONFIGURED','COURSE_GATE_POLICY'))";
     }
+
+    static String learnerFallback(String job, String review) {
+        return "(" + belongsToPool(job) + " AND " + review + ".source IN ('LESSON','PRACTICE'))";
+    }
 }

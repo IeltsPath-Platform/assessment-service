@@ -20,7 +20,8 @@ import java.util.UUID;
  * hours after that notice the review is closed, which takes it out of the examiner's queue, the learner is told, and Access
  * gives the credit back. The closing and its outbox row share one transaction, so a crash neither loses nor repeats it. Only
  * reviews are covered: an exam attempt holds up a result and has no credit to give back. Handing the review to another
- * examiner clears the late notice, so the learner's choice restarts everything.
+ * examiner clears the late notice, so the learner's choice restarts everything. Lesson/practice system pool reviews
+ * instead expire from their send time without a late notice; Learning returns their point fee.
  */
 @Service
 public class ExpireUngradedReviewsUseCase {
@@ -30,23 +31,27 @@ public class ExpireUngradedReviewsUseCase {
     private final OutboxEventRepository outbox;
     private final ObjectMapper json;
     private final int batchSize;
+    private final java.time.Duration poolExpiry;
 
     private final MockExaminerResultService mockResults;
 
     public ExpireUngradedReviewsUseCase(GradingExpiryStore store, OutboxEventRepository outbox, ObjectMapper json,
                                         MockExaminerResultService mockResults,
-                                        @Value("${assessment.examiner.expiry.batch-size:100}") int batchSize) {
+                                        @Value("${assessment.examiner.expiry.batch-size:100}") int batchSize,
+                                        @Value("${assessment.grading-pool.expiry-hours:96}") int poolExpiryHours) {
         this.mockResults = mockResults;
         this.store = store;
         this.outbox = outbox;
         this.json = json;
         this.batchSize = batchSize;
+        this.poolExpiry = java.time.Duration.ofHours(Math.max(1, poolExpiryHours));
     }
 
     /** @return the number of reviews closed in this batch. */
     @Transactional
     public int cancel(Instant now) {
-        var jobs = store.claimToCancel(now.minus(ExaminerAssignmentPolicy.EXPIRES_AFTER_NOTICE), batchSize);
+        var jobs = new java.util.ArrayList<>(store.claimToCancel(now.minus(ExaminerAssignmentPolicy.EXPIRES_AFTER_NOTICE), batchSize));
+        jobs.addAll(store.claimPoolToCancel(now.minus(poolExpiry), batchSize));
         if (jobs.isEmpty()) return 0;
         store.cancel(jobs.stream().map(GradingExpiryStore.ExpiringJob::id).toList(), now);
         jobs.forEach(job -> record(job, now));

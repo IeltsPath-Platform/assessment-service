@@ -19,8 +19,9 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
     /** A human job with the attempt it belongs to, if any. QA samples are staff work and never part of this. */
     private static final String JOB = """
             SELECT j.id,j.user_id,j.status,s.attempt_id,j.requested_examiner_id,j.requested_at,j.examiner_changes,j.skill,
-                   %s AS system_sent
+                   %s AS system_sent,h.source
             FROM grading_jobs j
+            LEFT JOIN human_review_submissions h ON h.id=j.human_review_submission_id
             LEFT JOIN learner_submissions l ON l.id=j.submission_id
             LEFT JOIN attempt_items i ON i.id=l.attempt_item_id
             LEFT JOIN attempt_sections s ON s.id=i.attempt_section_id
@@ -117,6 +118,9 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
     public void cancel(UUID jobId) {
         var args = new MapSqlParameterSource("id", jobId);
         jdbc.update("UPDATE grading_jobs SET status='CANCELLED' WHERE id=:id AND status IN ('QUEUED','PROCESSING')", args);
+        jdbc.update("UPDATE human_review_submissions h SET fallback_closed=true FROM grading_jobs j "
+                + "WHERE h.id=j.human_review_submission_id AND j.id=:id AND j.status='CANCELLED' AND "
+                + SystemReviewSql.learnerFallback("j", "h"), args);
         jdbc.update("""
                 UPDATE human_reviews SET draft_payload=NULL,draft_saved_at=NULL
                 WHERE grading_job_id=:id AND status<>'COMPLETED'
@@ -159,7 +163,7 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
                 SELECT j.id,j.human_review_submission_id,j.skill,j.status,COALESCE(h.source,a.attempt_type) AS source,
                        j.requested_examiner_id,j.requested_at,j.examiner_changes,j.created_at,
                        CASE WHEN j.status='COMPLETED' THEN h.band END AS band,j.completed_at,j.auto_cancelled_at,
-                       j.overdue_notified_at,j.kept_waiting_at IS NOT NULL AS kept_waiting,%s AS system_sent
+                       j.overdue_notified_at,j.kept_waiting_at IS NOT NULL AS kept_waiting,%s AS system_sent,j.claimed_at
                 FROM grading_jobs j
                 LEFT JOIN human_review_submissions h ON h.id=j.human_review_submission_id
                 LEFT JOIN learner_submissions l ON l.id=j.submission_id
@@ -174,14 +178,14 @@ public class JdbcExaminerAssignmentStore implements ExaminerAssignmentStore {
                 row.getString("source"), row.getObject("requested_examiner_id", UUID.class),
                 instant(row, "requested_at"), row.getInt("examiner_changes"), instant(row, "created_at"),
                 row.getBigDecimal("band"), instant(row, "completed_at"), instant(row, "auto_cancelled_at"),
-                instant(row, "overdue_notified_at"), row.getBoolean("kept_waiting"), row.getBoolean("system_sent")));
+                instant(row, "overdue_notified_at"), row.getBoolean("kept_waiting"), row.getBoolean("system_sent"), instant(row, "claimed_at")));
     }
 
     private static JobRef jobRef(ResultSet row, int index) throws SQLException {
         return new JobRef(row.getObject("id", UUID.class), row.getObject("user_id", UUID.class),
                 row.getString("status"), row.getObject("attempt_id", UUID.class),
                 row.getObject("requested_examiner_id", UUID.class), instant(row, "requested_at"),
-                row.getInt("examiner_changes"), row.getString("skill"), row.getBoolean("system_sent"));
+                row.getInt("examiner_changes"), row.getString("skill"), row.getBoolean("system_sent"), row.getString("source"));
     }
 
     private static java.time.Instant instant(ResultSet row, String column) throws SQLException {
