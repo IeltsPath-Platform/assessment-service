@@ -36,6 +36,7 @@ public class HumanReviewService {
     private static final Set<String> JUDGMENTS = Set.of("PASS", "FAIL");
     private static final Set<String> SYSTEM_REASONS = Set.of("LLM_FAILED", "LLM_QUOTA", "LLM_NOT_CONFIGURED", "COURSE_GATE_POLICY");
     private static final Set<String> SPEAKING_CRITERIA = Set.of("FC", "LR", "GRA", "PR");
+    private static final Set<String> WRITING_CRITERIA = Set.of("taskResponse", "coherence", "lexical", "grammar");
     /** Every Speaking error code starts with this; a code of another skill is not heard in a recording. */
     private static final String SPEAKING_ERROR_PREFIX = "SPK_";
 
@@ -185,7 +186,7 @@ public class HumanReviewService {
      */
     @Transactional
     public HumanReviewStore.ReviewResult cancel(UUID reviewId, UUID learnerId) {
-        store.find(reviewId, learnerId).orElseThrow(() -> new AssessmentNotFoundException("Human review not found"));
+        store.find(reviewId, learnerId).orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy bài chấm của giáo viên."));
         assignments.cancel(learnerId, store.jobIdOf(reviewId));
         return get(reviewId, learnerId);
     }
@@ -205,6 +206,7 @@ public class HumanReviewService {
         if (speaking) {
             requireSpeakingShape(request, annotations, store.recordingCountOf(jobId).orElse(0), examinerId);
         } else {
+            if (checklist == null) requireWritingCriteria(request.criteria());
             if (request.speakingDetail() != null) {
                 throw new InvalidAssessmentStateException("Chi tiết bài nói chỉ dùng cho bài chấm Speaking.");
             }
@@ -280,8 +282,21 @@ public class HumanReviewService {
             throw new InvalidAssessmentStateException("Bài chấm cần có điểm của từng tiêu chí.");
         }
         requireHalfBand(request.band(), "band");
-        for (var criterion : request.criteria()) requireHalfBand(criterion.band(), "criterion band");
+        for (var criterion : request.criteria()) {
+            if (criterion == null) throw new InvalidAssessmentStateException("Tiêu chí chấm điểm không được để trống.");
+            requireHalfBand(criterion.band(), "criterion band");
+        }
         return null;
+    }
+
+    /** Learning maps these four names to the essay's rubric; any other name would silently lose mastery evidence. */
+    private static void requireWritingCriteria(List<CompleteHumanReviewCommand.Criterion> criteria) {
+        Set<String> given = new LinkedHashSet<>();
+        for (var criterion : criteria) given.add(criterion.criterion());
+        if (criteria.size() != WRITING_CRITERIA.size() || !given.equals(WRITING_CRITERIA)) {
+            throw new InvalidAssessmentStateException(
+                    "Bài viết cần đủ bốn tiêu chí: đáp ứng yêu cầu đề, mạch lạc, từ vựng và ngữ pháp; mỗi tiêu chí đúng một lần.");
+        }
     }
 
     /**

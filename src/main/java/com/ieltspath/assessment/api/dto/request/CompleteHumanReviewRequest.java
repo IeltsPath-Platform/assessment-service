@@ -23,7 +23,7 @@ import java.util.List;
  */
 public record CompleteHumanReviewRequest(
         @DecimalMin("0.0") @DecimalMax("9.0") BigDecimal band,
-        List<@Valid Criterion> criteria,
+        List<@Valid @NotNull Criterion> criteria,
         @NotNull List<@NotBlank String> errorCodes,
         String feedback,
         @Size(max = 200) List<@Valid @NotNull Annotation> annotations,

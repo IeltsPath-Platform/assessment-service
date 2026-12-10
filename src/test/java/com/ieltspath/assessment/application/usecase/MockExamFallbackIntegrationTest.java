@@ -166,7 +166,7 @@ class MockExamFallbackIntegrationTest extends ExaminerIntegrationSupport {
     private void finish(UUID job,String skill,String band) throws Exception {
         mvc.perform(post("/api/assessments/grading-jobs/{id}/claim",job).with(user(examiner.toString()).roles("EXAMINER"))).andExpect(status().isOk());
         BigDecimal value=new BigDecimal(band);
-        List<String> codes=skill.equals("SPEAKING")?List.of("FC","LR","GRA","PR"):List.of("TR");
+        List<String> codes=skill.equals("SPEAKING")?List.of("FC","LR","GRA","PR"):List.of("taskResponse","coherence","lexical","grammar");
         reviews.complete(job,examiner,new CompleteHumanReviewCommand(value,codes.stream().map(c -> new CompleteHumanReviewCommand.Criterion(c,value,"Rõ ý.")).toList(),List.of(),List.of(),"Nhận xét giáo viên."));
     }
 }

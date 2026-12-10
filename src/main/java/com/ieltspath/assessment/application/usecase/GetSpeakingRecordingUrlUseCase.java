@@ -33,12 +33,12 @@ public class GetSpeakingRecordingUrlUseCase {
             throw new AssessmentAccessDeniedException();
         }
         if (recording.recordingDeletedAt() != null || recording.mediaReference() == null) {
-            throw new AssessmentNotFoundException("Speaking recording not found");
+            throw new AssessmentNotFoundException("Không tìm thấy bản ghi âm Speaking.");
         }
         try {
             ObjectKeys.requireOwnedBy(recording.mediaReference(), "speaking", recording.userId());
         } catch (InvalidObjectKeyException invalidKey) {
-            throw new AssessmentNotFoundException("Speaking recording not found");
+            throw new AssessmentNotFoundException("Không tìm thấy bản ghi âm Speaking.");
         }
         String url = storage.signedDownloadUrl(properties.getBucket(), recording.mediaReference(),
                 Duration.ofSeconds(properties.getRecordingUrlTtlSeconds()));

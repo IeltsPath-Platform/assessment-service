@@ -117,8 +117,8 @@ class HumanReviewServiceShortChecklistTest {
     @Test
     void aBandedReviewTakesNoChecklistAndStillNeedsItsBands() {
         when(store.checklistCodesOf(JOB)).thenReturn(Optional.empty());
-        List<CompleteHumanReviewCommand.Criterion> criteria = List.of(
-                new CompleteHumanReviewCommand.Criterion("TR", new BigDecimal("6.0"), "c"));
+        List<CompleteHumanReviewCommand.Criterion> criteria = List.of("taskResponse", "coherence", "lexical", "grammar")
+                .stream().map(code -> new CompleteHumanReviewCommand.Criterion(code, new BigDecimal("6.0"), "c")).toList();
 
         assertThrows(InvalidAssessmentStateException.class, () -> service.complete(JOB, EXAMINER,
                 new CompleteHumanReviewCommand(new BigDecimal("6.0"), criteria, List.of(), List.of(), "f", null,
@@ -132,8 +132,8 @@ class HumanReviewServiceShortChecklistTest {
     @Test
     void aBandedReviewIsStoredAsBeforeAndAnnouncedWithoutAChecklist() {
         when(store.checklistCodesOf(JOB)).thenReturn(Optional.empty());
-        List<CompleteHumanReviewCommand.Criterion> criteria = List.of(
-                new CompleteHumanReviewCommand.Criterion("TR", new BigDecimal("6.0"), "c"));
+        List<CompleteHumanReviewCommand.Criterion> criteria = List.of("taskResponse", "coherence", "lexical", "grammar")
+                .stream().map(code -> new CompleteHumanReviewCommand.Criterion(code, new BigDecimal("6.0"), "c")).toList();
 
         service.complete(JOB, EXAMINER, new CompleteHumanReviewCommand(new BigDecimal("6.0"), criteria, List.of(), List.of(), "f"));
 
@@ -142,7 +142,7 @@ class HumanReviewServiceShortChecklistTest {
                 eq((JsonNode) null), eq((JsonNode) null), storedChecklist.capture());
         assertNull(storedChecklist.getValue());
         verify(learning).announce(eq(LEARNER), eq(REVIEW), eq(SOURCE),
-                eq(List.of(new HumanReviewCompletedV1.Criterion("TR", new BigDecimal("6.0")))), eq(List.of()),
+                eq(HumanReviewService.criterionBands(criteria)), eq(List.of()),
                 eq((List<HumanReviewCompletedV1.ChecklistItem>) null), any(Instant.class));
     }
 }

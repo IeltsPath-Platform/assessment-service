@@ -45,7 +45,7 @@ public class ExaminerQaService {
             throw new InvalidAssessmentStateException("Điểm band đánh giá lại phải từ 0 đến 9 theo bước 0,5.");
         }
         if (criteria == null || criteria.isBlank()) {
-            throw new InvalidAssessmentStateException("Reviewer criteria are required");
+            throw new InvalidAssessmentStateException("Vui lòng cung cấp điểm từng tiêu chí để đánh giá lại bài chấm.");
         }
         repository.saveReview(gradingJobId, reviewerId, band, criteria, note);
     }

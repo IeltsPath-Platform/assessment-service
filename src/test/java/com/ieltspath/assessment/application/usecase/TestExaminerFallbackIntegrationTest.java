@@ -256,7 +256,8 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
         reviews.complete(job, examiner, command(band));
     }
     private CompleteHumanReviewCommand command(BigDecimal band) {
-        return new CompleteHumanReviewCommand(band, List.of(new CompleteHumanReviewCommand.Criterion("TR", band, "Rõ ý.")),
+        return new CompleteHumanReviewCommand(band, List.of("taskResponse", "coherence", "lexical", "grammar").stream()
+                .map(code -> new CompleteHumanReviewCommand.Criterion(code, band, "Rõ ý.")).toList(),
                 List.of(), List.of(), "Nhận xét của giáo viên.");
     }
     private int events(UUID attempt) { return count("SELECT count(*) FROM outbox_events WHERE event_type='AssessmentCompleted.v2' AND aggregate_id IN (SELECT id::text FROM assessment_results WHERE attempt_id=?)", attempt); }
