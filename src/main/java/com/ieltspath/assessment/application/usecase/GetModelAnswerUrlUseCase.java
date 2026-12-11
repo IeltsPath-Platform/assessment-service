@@ -44,10 +44,10 @@ public class GetModelAnswerUrlUseCase {
 
     public GetSpeakingRecordingUrlUseCase.RecordingUrlResult forLearner(UUID learnerId, UUID reviewId, int index) {
         HumanReviewStore.ReviewResult review = reviews.find(reviewId, learnerId)
-                .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài bởi giám khảo."));
+                .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài bởi giáo viên."));
         String key = "DONE".equals(review.status()) ? modelAnswerKey(review.speakingDetail(), index) : null;
         if (!ModelAnswerKeys.isModelAnswerKey(key)) {
-            throw new AssessmentNotFoundException("Giám khảo chưa thu giọng mẫu cho câu này.");
+            throw new AssessmentNotFoundException("Giáo viên chưa thu giọng mẫu cho câu này.");
         }
         if (!storage.exists(properties.getBucket(), key)) throw new AssessmentNotFoundException(GONE);
         return sign(key);

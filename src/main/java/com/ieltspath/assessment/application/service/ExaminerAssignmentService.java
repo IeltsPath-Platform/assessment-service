@@ -51,7 +51,7 @@ public class ExaminerAssignmentService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireAvailable(UUID examinerId, int slots) {
         ExaminerDirectory.Examiner examiner = directory.find(examinerId)
-                .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy giám khảo. Vui lòng chọn giám khảo khác."));
+                .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy giáo viên. Vui lòng chọn giáo viên khác."));
         requireAvailable(examiner, slots);
     }
 

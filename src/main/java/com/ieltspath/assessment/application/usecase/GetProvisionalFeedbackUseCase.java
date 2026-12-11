@@ -40,7 +40,7 @@ public class GetProvisionalFeedbackUseCase {
                 // Malformed feedback is unavailable; never return raw model output.
             }
         }
-        return new Feedback(pending,pending?"Đang chờ giám khảo. Nhận xét tạm thời, chưa phải kết quả chính thức.":"Giám khảo đã chốt kết quả. Nhận xét này là nhận xét tạm thời.",feedback);
+        return new Feedback(pending,pending?"Đang chờ giáo viên. Nhận xét tạm thời, chưa phải kết quả chính thức.":"Giáo viên đã chốt kết quả. Nhận xét này là nhận xét tạm thời.",feedback);
     }
     public record Feedback(boolean pendingExaminer,String message,List<EssayFeedback> essays) {
         @Override public String toString() { return "Feedback[pendingExaminer=" + pendingExaminer + "]"; }

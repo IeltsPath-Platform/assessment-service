@@ -281,7 +281,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(com.ieltspath.assessment.application.exception.StaffDirectoryUnavailableException.class)
     public ResponseEntity<ErrorResponse> directoryUnavailable(Exception e, HttpServletRequest r) {
-        return build(HttpStatus.SERVICE_UNAVAILABLE, "Danh sách tên giám khảo đang được đồng bộ. Vui lòng thử lại sau.",
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "Danh sách tên giáo viên đang được đồng bộ. Vui lòng thử lại sau.",
                 r.getRequestURI(), null, "STAFF_DIRECTORY_UNAVAILABLE");
     }
 

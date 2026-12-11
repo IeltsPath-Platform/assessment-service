@@ -254,15 +254,15 @@ public class MockExaminerUseCase {
 
     private static void requireReviewable(Skill skill) {
         if (!SKILLS.contains(skill)) {
-            throw new InvalidAssessmentStateException("Chỉ có thể nhờ giám khảo chấm Writing hoặc Speaking.");
+            throw new InvalidAssessmentStateException("Chỉ có thể nhờ giáo viên chấm Writing hoặc Speaking.");
         }
     }
 
     private static String message(Blocked blocked) {
         return switch (blocked) {
-            case NOT_GRADED -> "Chỉ nhờ giám khảo được khi phần này đã có bài làm và đã được chấm tự động.";
-            case EXPIRED -> "Đã hết thời hạn nhờ giám khảo chấm cho lượt thi này.";
-            case TOO_SHORT -> "Bài viết quá ngắn để nhờ giám khảo chấm.";
+            case NOT_GRADED -> "Chỉ nhờ giáo viên được khi phần này đã có bài làm và đã được chấm tự động.";
+            case EXPIRED -> "Đã hết thời hạn nhờ giáo viên chấm cho lượt thi này.";
+            case TOO_SHORT -> "Bài viết quá ngắn để nhờ giáo viên chấm.";
         };
     }
 

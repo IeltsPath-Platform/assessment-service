@@ -8,9 +8,9 @@ public class ExaminerChangeNotAllowedException extends RuntimeException {
 
     public ExaminerChangeNotAllowedException(Reason reason) {
         super(switch (reason) {
-            case NOT_OVERDUE -> "Chưa quá hạn chấm bài nên chưa thể đổi giám khảo.";
-            case LIMIT_REACHED -> "Bạn đã đổi giám khảo cho bài nộp này đạt số lần tối đa cho phép.";
-            case SAME_EXAMINER -> "Vui lòng chọn giám khảo khác với giám khảo hiện tại.";
+            case NOT_OVERDUE -> "Chưa quá hạn chấm bài nên chưa thể đổi giáo viên.";
+            case LIMIT_REACHED -> "Bạn đã đổi giáo viên cho bài nộp này đạt số lần tối đa cho phép.";
+            case SAME_EXAMINER -> "Vui lòng chọn giáo viên khác với giáo viên hiện tại.";
         });
         this.reason = reason;
     }

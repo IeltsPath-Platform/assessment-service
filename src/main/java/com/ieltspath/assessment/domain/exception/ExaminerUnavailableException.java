@@ -11,9 +11,9 @@ public class ExaminerUnavailableException extends RuntimeException {
 
     public ExaminerUnavailableException(Reason reason) {
         super(switch (reason) {
-            case FULL -> "Giám khảo đã nhận đủ số bài chấm trong hôm nay. Vui lòng chọn giám khảo khác.";
-            case NOT_ACCEPTING -> "Giám khảo hiện không nhận chấm bài mới. Vui lòng chọn giám khảo khác.";
-            case OVERDUE_BACKLOG -> "Giám khảo đang có quá nhiều bài quá hạn nên tạm thời không nhận thêm bài mới.";
+            case FULL -> "Giáo viên đã nhận đủ số bài chấm trong hôm nay. Vui lòng chọn giáo viên khác.";
+            case NOT_ACCEPTING -> "Giáo viên hiện không nhận chấm bài mới. Vui lòng chọn giáo viên khác.";
+            case OVERDUE_BACKLOG -> "Giáo viên đang có quá nhiều bài quá hạn nên tạm thời không nhận thêm bài mới.";
         });
         this.reason = reason;
     }

@@ -22,8 +22,8 @@ import java.time.Instant; import java.util.UUID;
         if(!submission.userId().equals(c.userId())) throw new AssessmentAccessDeniedException("Bài nộp này không thuộc về tài khoản hiện tại.");
         if(c.skill()!=Skill.WRITING&&c.skill()!=Skill.SPEAKING) throw new InvalidAssessmentStateException("Chỉ hỗ trợ chấm bài kỹ năng Writing hoặc Speaking.");
         if(c.gradingMode()==GradingMode.AI&&c.pointCostSnapshot()==null) throw new InvalidAssessmentStateException("Chấm bằng AI yêu cầu thông tin mức điểm quy đổi.");
-        if(c.gradingMode()==GradingMode.HUMAN&&c.examinerId()==null) throw new InvalidAssessmentStateException("Vui lòng chọn giám khảo trước khi gửi chấm.");
-        if(c.gradingMode()==GradingMode.AI&&c.examinerId()!=null) throw new InvalidAssessmentStateException("Chế độ chấm AI không hỗ trợ chọn giám khảo.");
+        if(c.gradingMode()==GradingMode.HUMAN&&c.examinerId()==null) throw new InvalidAssessmentStateException("Vui lòng chọn giáo viên trước khi gửi chấm.");
+        if(c.gradingMode()==GradingMode.AI&&c.examinerId()!=null) throw new InvalidAssessmentStateException("Chế độ chấm AI không hỗ trợ chọn giáo viên.");
         if(c.gradingMode()==GradingMode.HUMAN) assignments.requireAvailable(c.examinerId(),1);
         var now=Instant.now();
         var saved=jobs.save(new GradingJob(UUID.randomUUID(),c.submissionId(),c.userId(),c.skill(),c.gradingMode(),GradingJobStatus.QUEUED,c.pointCostSnapshot(),c.idempotencyKey(),now,null,

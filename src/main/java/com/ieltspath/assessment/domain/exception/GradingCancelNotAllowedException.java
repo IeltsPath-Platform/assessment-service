@@ -9,7 +9,7 @@ public class GradingCancelNotAllowedException extends RuntimeException {
     public GradingCancelNotAllowedException(Reason reason) {
         super(switch (reason) {
             case NOT_OVERDUE -> "Chưa quá hạn chấm bài nên chưa thể hủy yêu cầu chấm.";
-            case CHANGES_LEFT -> "Bạn vẫn còn lượt đổi giám khảo; chỉ có thể hủy sau khi đã hết lượt đổi.";
+            case CHANGES_LEFT -> "Bạn vẫn còn lượt đổi giáo viên; chỉ có thể hủy sau khi đã hết lượt đổi.";
         });
         this.reason = reason;
     }

@@ -108,7 +108,7 @@ public class HumanReviewService {
     private static void requireChecklistItems(JsonNode promptSnapshot) {
         JsonNode items = promptSnapshot.path("checklist");
         if (!items.isArray() || items.isEmpty()) {
-            throw new InvalidAssessmentStateException("Bài viết ngắn cần có danh sách kiểm tra để giám khảo chấm.");
+            throw new InvalidAssessmentStateException("Bài viết ngắn cần có danh sách kiểm tra để giáo viên chấm.");
         }
         Set<String> codes = new LinkedHashSet<>();
         for (JsonNode item : items) {
@@ -150,7 +150,7 @@ public class HumanReviewService {
     private static void requireOwnedRecordings(HumanReviewStore.CreateReview review) {
         JsonNode recordings = review.recordings();
         if (recordings == null || !recordings.isArray() || recordings.isEmpty()) {
-            throw new InvalidAssessmentStateException("Bài nói cần có ít nhất một bản ghi âm để giám khảo chấm.");
+            throw new InvalidAssessmentStateException("Bài nói cần có ít nhất một bản ghi âm để giáo viên chấm.");
         }
         boolean mockExam = "MOCK".equals(review.source()) || "TEST".equals(review.source());
         for (JsonNode recording : recordings) {
@@ -170,7 +170,7 @@ public class HumanReviewService {
     @Transactional(readOnly = true)
     public HumanReviewStore.ReviewResult get(UUID reviewId, UUID learnerId) {
         HumanReviewStore.ReviewResult result = store.find(reviewId, learnerId).orElseThrow(
-                () -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài bởi giám khảo."));
+                () -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài bởi giáo viên."));
         if (!"DONE".equals(result.status())) return result;
         Set<String> approved = approvedCodes();
         List<String> codes = result.errorCodes() == null ? null

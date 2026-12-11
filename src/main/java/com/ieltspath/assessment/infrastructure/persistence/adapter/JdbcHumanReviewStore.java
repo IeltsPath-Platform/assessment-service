@@ -46,7 +46,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 source, Boolean.class))) return resolveConflict(review);
         if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM human_review_submissions "
                 + "WHERE source_submission_id=:source AND NOT fallback_closed)", source, Boolean.class))) {
-            throw new RevisionConflictException("Bài viết này đã có yêu cầu chấm bởi giám khảo.");
+            throw new RevisionConflictException("Bài viết này đã có yêu cầu chấm bởi giáo viên.");
         }
         // Pool request, review and job share an id so consumers can correlate expiry without a remote read.
         UUID id = fallback ? review.requestId() : UUID.randomUUID();
@@ -92,7 +92,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
         boolean sourceExists = Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM human_review_submissions WHERE source_submission_id=:sourceId)
                 """, new MapSqlParameterSource("sourceId", review.sourceSubmissionId()), Boolean.class));
-        if (sourceExists) throw new RevisionConflictException("Bài viết này đã có yêu cầu chấm bởi giám khảo.");
+        if (sourceExists) throw new RevisionConflictException("Bài viết này đã có yêu cầu chấm bởi giáo viên.");
         throw new RevisionConflictException("Yêu cầu chấm bài xung đột với dữ liệu hiện có.");
     }
 
@@ -175,7 +175,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 row.getObject("assigned_examiner_id", UUID.class), row.getString("status"),
                 row.getObject("user_id", UUID.class), row.getString("skill")))
                 .stream().findFirst().orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy yêu cầu chấm bài."));
-        if (job.submissionId() == null) throw new AssessmentNotFoundException("Không tìm thấy bài viết cần giám khảo chấm.");
+        if (job.submissionId() == null) throw new AssessmentNotFoundException("Không tìm thấy bài viết cần giáo viên chấm.");
         // The learner gave the job up: preserve the cancellation response even when it was never claimed.
         if ("CANCELLED".equals(job.status())) throw new RevisionConflictException("Học viên đã hủy yêu cầu chấm bài này.");
         if (!examinerId.equals(job.examinerId())) {
@@ -385,7 +385,7 @@ public class JdbcHumanReviewStore implements HumanReviewStore {
                 SELECT status FROM grading_jobs
                 WHERE id=:id AND grading_mode='HUMAN' AND human_review_submission_id IS NOT NULL
                 """, new MapSqlParameterSource("id", jobId), (row, index) -> row.getString("status"));
-        if (states.isEmpty()) return new AssessmentNotFoundException("Không tìm thấy bài viết cần giám khảo chấm.");
+        if (states.isEmpty()) return new AssessmentNotFoundException("Không tìm thấy bài viết cần giáo viên chấm.");
         if ("COMPLETED".equals(states.getFirst())) {
             return new RevisionConflictException("Bài chấm này đã được hoàn thành trước đó.");
         }

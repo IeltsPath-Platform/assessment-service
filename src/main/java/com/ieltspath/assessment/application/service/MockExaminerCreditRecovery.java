@@ -43,7 +43,7 @@ public class MockExaminerCreditRecovery {
         if ("PENDING".equals(intent.status())) {
             try {
                 var examiner = examiners.find(intent.examinerId()).orElseThrow(
-                        () -> new AssessmentNotFoundException("Không tìm thấy giám khảo. Vui lòng chọn giám khảo khác."));
+                        () -> new AssessmentNotFoundException("Không tìm thấy giáo viên. Vui lòng chọn giáo viên khác."));
                 var work = intents.work(id);
                 for (var one : work) {
                     if ("PENDING".equals(one.status())) credits.consumeMock(intent.userId(), one.creditKey());

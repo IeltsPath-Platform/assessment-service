@@ -29,7 +29,7 @@ public class ExaminerAvailabilityController {
     public List<ExaminerAssignmentService.Availability> availability(@RequestParam("ids") List<UUID> ids) {
         if (ids.isEmpty() || ids.size() > MAX_IDS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Danh sách giám khảo phải có từ 1 đến " + MAX_IDS + " người.");
+                    "Danh sách giáo viên phải có từ 1 đến " + MAX_IDS + " người.");
         }
         return assignments.availability(ids);
     }
