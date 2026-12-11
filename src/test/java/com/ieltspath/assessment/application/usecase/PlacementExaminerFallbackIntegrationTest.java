@@ -54,7 +54,7 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
         assertTrue(last.path("pendingExaminerSkills").isEmpty());
         assertEquals(first.path("completedAt"), last.path("completedAt"));
         assertEquals("Nhận xét giáo viên.", last.path("sections").get(1).path("essays").get(1).path("feedback").path("summary").asText());
-        assertEquals("TR", last.path("sections").get(1).path("essays").get(1).path("feedback").path("criteria").get(0).path("code").asText());
+        assertEquals("taskResponse", last.path("sections").get(1).path("essays").get(1).path("feedback").path("criteria").get(0).path("code").asText());
         assertEquals("HUMAN", jdbc.queryForObject("SELECT s.grading_source FROM skill_scores s JOIN assessment_results r ON r.id=s.result_id WHERE r.attempt_id=? AND r.result_version=2 AND s.skill='WRITING'", String.class, exam.attempt()));
         assertEquals(pool==PlacementPool.BAND_3_5 ? 5.0 : 6.0, jdbc.queryForObject("SELECT s.band FROM skill_scores s JOIN assessment_results r ON r.id=s.result_id WHERE r.attempt_id=? AND r.result_version=2 AND s.skill='WRITING'", Double.class, exam.attempt()));
         assertEquals(2, versions(exam.attempt()));
@@ -207,7 +207,7 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
     }
     private CompleteHumanReviewCommand command(String skill,String band) {
         BigDecimal value=new BigDecimal(band);
-        List<String> codes=skill.equals("SPEAKING") ? List.of("FC","LR","GRA","PR") : List.of("TR");
+        List<String> codes=skill.equals("SPEAKING") ? List.of("FC","LR","GRA","PR") : List.of("taskResponse","coherence","lexical","grammar");
         return new CompleteHumanReviewCommand(value,codes.stream().map(code -> new CompleteHumanReviewCommand.Criterion(code,value,"Rõ ý.")).toList(),List.of(),List.of(),"Nhận xét giáo viên.");
     }
     private record Exam(UUID attempt,List<UUID> essays) {}

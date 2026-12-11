@@ -120,7 +120,10 @@ class ExaminerHistoryIntegrationTest extends ExaminerIntegrationSupport {
         mvc.perform(post("/api/assessments/grading-jobs/{id}/claim", job).header("Authorization", token)).andExpect(status().isOk());
         mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", job).header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"band":6.5,"criteria":[{"criterion":"grammar","band":6.0,"comment":"Tense slips."}],
+                                {"band":6.5,"criteria":[{"criterion":"grammar","band":6.0,"comment":"Tense slips."},
+                                 {"criterion":"taskResponse","band":6.5,"comment":"Clear."},
+                                 {"criterion":"coherence","band":6.5,"comment":"Clear."},
+                                 {"criterion":"lexical","band":7.0,"comment":"Clear."}],
                                  "errorCodes":["VERB_FORM"],"feedback":"Check tenses.",
                                  "annotations":[{"excerpt":"essay","start":3,"end":8,"errorCode":"VERB_FORM","suggestion":"text"}]}
                                 """))

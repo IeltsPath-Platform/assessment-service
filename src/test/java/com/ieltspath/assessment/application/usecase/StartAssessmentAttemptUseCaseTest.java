@@ -140,6 +140,54 @@ class StartAssessmentAttemptUseCaseTest {
     }
 
     @Test
+    void premiumPracticeStartsOnlyAfterAccessConfirmsTheSubscription() {
+        PackageVersion base = version("PRACTICE_TEST", null);
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(new PackageVersion(
+                versionId, base.packageId(), base.packageType(), base.sections(), base.placementPool(), "PREMIUM_CONTENT")));
+        when(entitlement.premium()).thenReturn(true);
+
+        assertEquals(AttemptType.OFFICIAL_PRACTICE, useCase().execute(command()).attemptType());
+
+        var order = inOrder(content, entitlement, attempts);
+        order.verify(content).findPackageVersion(versionId);
+        order.verify(entitlement).premium();
+        order.verify(attempts).save(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"TOPIC_TEST", "COURSE_TEST", "PLACEMENT_TEST"})
+    void anyPremiumTaggedPackageRequiresAccessBeforeCreatingAnAttempt(String packageType) {
+        PackageVersion base = version(packageType, null, "PLACEMENT_TEST".equals(packageType) ? PlacementPool.BAND_0_3 : null);
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(new PackageVersion(
+                versionId, base.packageId(), base.packageType(), base.sections(), base.placementPool(), "PREMIUM_CONTENT")));
+
+        assertThrows(PremiumRequiredException.class, () -> useCase().execute(command()));
+        verify(entitlement).premium();
+        verifyNoInteractions(attempts, sections, items, knowledgeSnapshot);
+    }
+
+    @Test
+    void unavailableEntitlementCreatesNoPremiumAttemptOrSnapshot() {
+        PackageVersion base = version("PRACTICE_TEST", null);
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(new PackageVersion(
+                versionId, base.packageId(), base.packageType(), base.sections(), base.placementPool(), "PREMIUM_CONTENT")));
+        when(entitlement.premium()).thenThrow(new com.ieltspath.assessment.application.exception.EntitlementUnavailableException(null));
+
+        assertThrows(com.ieltspath.assessment.application.exception.EntitlementUnavailableException.class,
+                () -> useCase().execute(command()));
+        verifyNoInteractions(attempts, sections, items, knowledgeSnapshot);
+    }
+
+    @Test
+    void freePracticeNeedsNoSubscriptionLookup() {
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("PRACTICE_TEST", null)));
+
+        assertEquals(AttemptType.OFFICIAL_PRACTICE, useCase().execute(command()).attemptType());
+
+        verifyNoInteractions(entitlement);
+    }
+
+    @Test
     void sectionWithoutPassageOmitsTheKey() throws Exception {
         when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("TOPIC_TEST", null)));
 

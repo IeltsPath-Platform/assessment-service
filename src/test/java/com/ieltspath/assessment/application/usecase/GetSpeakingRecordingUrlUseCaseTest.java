@@ -60,7 +60,19 @@ class GetSpeakingRecordingUrlUseCaseTest {
     void returnsNotFoundAfterTheRecordingHasBeenPurged() {
         when(recordings.findById(submissionId)).thenReturn(Optional.of(recording(Instant.now())));
 
-        assertThrows(AssessmentNotFoundException.class, () -> useCase.execute(submissionId, ownerId));
+        var exception = assertThrows(AssessmentNotFoundException.class, () -> useCase.execute(submissionId, ownerId));
+        assertEquals("Không tìm thấy bản ghi âm Speaking.", exception.getMessage());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void invalidRecordingOwnershipHasAVietnameseMessageAndNeverSignsTheObject() {
+        when(recordings.findById(submissionId)).thenReturn(Optional.of(new SpeakingRecordingStore.Recording(
+                submissionId, ownerId, "speaking/" + UUID.randomUUID() + "/recording.webm", null)));
+
+        var exception = assertThrows(AssessmentNotFoundException.class, () -> useCase.execute(submissionId, ownerId));
+
+        assertEquals("Không tìm thấy bản ghi âm Speaking.", exception.getMessage());
         verifyNoInteractions(storage);
     }
 

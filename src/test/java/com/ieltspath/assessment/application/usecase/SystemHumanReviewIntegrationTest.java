@@ -391,7 +391,13 @@ class SystemHumanReviewIntegrationTest extends ExaminerIntegrationSupport {
     private ResultActions complete(UUID job, UUID who) throws Exception {
         return mvc.perform(post("/api/assessments/grading-jobs/{id}/human-review", job).header("Authorization", bearer(who))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"band\":6.5,\"criteria\":[{\"criterion\":\"GRA\",\"band\":6.5,\"comment\":\"Rõ.\"}],\"feedback\":\"Bài viết rõ ràng.\",\"errorCodes\":[]}"));
+                .content("""
+                        {"band":6.5,"criteria":[{"criterion":"taskResponse","band":6.5,"comment":"Rõ."},
+                         {"criterion":"coherence","band":6.5,"comment":"Rõ."},
+                         {"criterion":"lexical","band":6.5,"comment":"Rõ."},
+                         {"criterion":"grammar","band":6.5,"comment":"Rõ."}],
+                         "feedback":"Bài viết rõ ràng.","errorCodes":[]}
+                        """));
     }
 
     private String bearer(UUID who) throws Exception { return "Bearer " + internalToken(who, "EXAMINER"); }

@@ -40,7 +40,7 @@ public class StartAssessmentAttemptUseCase {
         if (type == AttemptType.MOCK) {
             throw new PackageNotAttemptableException("Đề thi thử phải được bắt đầu từ mục Thi thử.");
         }
-        if (practiceTest && packageVersion.requiredFeatureKey() != null && !entitlement.premium()) {
+        if (packageVersion.requiredFeatureKey() != null && !entitlement.premium()) {
             throw new PremiumRequiredException();
         }
         List<ContentPackageProvider.Section> allSections = packageVersion.sections();
