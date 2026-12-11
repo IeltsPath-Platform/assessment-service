@@ -40,6 +40,24 @@ public class ListGradingQueueUseCase {
         return store.claimedQaBy(reviewerId,page,size);
     }
 
+    @Transactional(readOnly=true)
+    public ExaminerQueueStore.QueuePage execute(String mode, String status, int page, int size, String reason, String query) {
+        validate(mode, status, reason, page, size);
+        return store.listByReason(mode, status, page, size, reason, query);
+    }
+
+    @Transactional(readOnly=true)
+    public ExaminerQueueStore.QueuePage executeFor(UUID examiner, String mode, String status, int page, int size, String query) {
+        validate(mode, status, null, page, size);
+        return store.listFor(examiner, mode, status, page, size, query);
+    }
+
+    @Transactional(readOnly=true)
+    public ExaminerQueueStore.QueuePage claimedQaBy(UUID reviewerId, int page, int size, String query) {
+        validate("HUMAN", "PROCESSING", "QA_SAMPLE", page, size);
+        return store.claimedQaBy(reviewerId, page, size, query);
+    }
+
     private static void validate(String mode,String status,String reason,int page,int size) {
         if (!"HUMAN".equals(mode) || !STATUSES.contains(status)
                 || (reason != null && !"QA_SAMPLE".equals(reason)) || page<0 || size<1 || size>100)

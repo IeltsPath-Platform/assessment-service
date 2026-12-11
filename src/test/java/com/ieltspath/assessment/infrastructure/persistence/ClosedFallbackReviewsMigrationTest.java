@@ -28,7 +28,7 @@ class ClosedFallbackReviewsMigrationTest {
              var statement = connection.createStatement()) {
             if (missingConstraint) statement.execute("ALTER TABLE " + schema
                     + ".human_review_submissions DROP CONSTRAINT human_review_submissions_source_submission_id_key");
-            var flyway = configuration.target("latest").load();
+            var flyway = configuration.target("49").load();
             flyway.migrate();
             assertEquals("49", flyway.info().current().getVersion().getVersion());
             try (var rows = statement.executeQuery("SELECT indexdef FROM pg_indexes WHERE schemaname='" + schema

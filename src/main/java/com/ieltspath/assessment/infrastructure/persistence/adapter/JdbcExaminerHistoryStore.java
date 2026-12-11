@@ -37,13 +37,21 @@ public class JdbcExaminerHistoryStore implements ExaminerHistoryStore {
     @Override
     @Transactional(readOnly = true)
     public Page completed(UUID examinerId, int page, int size) {
-        var args = new MapSqlParameterSource("examiner", examinerId).addValue("limit", size).addValue("offset", (long) page * size);
-        List<Item> rows = jdbc.query("SELECT j.id,h.source,j.skill,h.task,h.band,j.completed_at " + FINISHED
+        return completed(examinerId, page, size, "");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page completed(UUID examinerId, int page, int size, String query) {
+        String filtered = FINISHED + " AND strpos(lower(j.id::text), lower(:query)) > 0";
+        var args = new MapSqlParameterSource("examiner", examinerId).addValue("limit", size).addValue("offset", (long) page * size)
+                .addValue("query", query == null ? "" : query.trim().replaceFirst("^#", ""));
+        List<Item> rows = jdbc.query("SELECT j.id,h.source,j.skill,h.task,h.band,j.completed_at " + filtered
                 + " ORDER BY j.completed_at DESC NULLS LAST,j.id LIMIT :limit OFFSET :offset", args,
                 (row, index) -> new Item(row.getObject("id", UUID.class), row.getString("source"), row.getString("skill"),
                         row.getString("task"), row.getBigDecimal("band"),
                         row.getTimestamp("completed_at") == null ? null : row.getTimestamp("completed_at").toInstant()));
-        Long total = jdbc.queryForObject("SELECT count(*) " + FINISHED, args, Long.class);
+        Long total = jdbc.queryForObject("SELECT count(*) " + filtered, args, Long.class);
         return new Page(rows, page, size, total == null ? 0 : total);
     }
 

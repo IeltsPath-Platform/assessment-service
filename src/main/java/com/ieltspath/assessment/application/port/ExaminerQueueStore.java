@@ -20,6 +20,15 @@ public interface ExaminerQueueStore {
     default QueuePage claimedQaBy(UUID reviewerId, int page, int size) {
         return new QueuePage(List.of(), page, size, 0);
     }
+    default QueuePage listByReason(String mode, String status, int page, int size, String reason, String query) {
+        throw new UnsupportedOperationException("Queue search is not supported by this store");
+    }
+    default QueuePage listFor(UUID examinerId, String mode, String status, int page, int size, String query) {
+        throw new UnsupportedOperationException("Queue search is not supported by this store");
+    }
+    default QueuePage claimedQaBy(UUID reviewerId, int page, int size, String query) {
+        throw new UnsupportedOperationException("Queue search is not supported by this store");
+    }
     Optional<QueueEntry> find(UUID jobId);
     boolean claim(UUID jobId, UUID examinerId);
     Optional<Essay> essay(UUID jobId);

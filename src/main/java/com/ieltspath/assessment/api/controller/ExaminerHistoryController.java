@@ -31,12 +31,14 @@ public class ExaminerHistoryController {
 
     @GetMapping
     public ExaminerHistoryStore.Page completed(@RequestParam(name = "page", defaultValue = "0") int page,
-                                               @RequestParam(name = "size", defaultValue = "20") int size) {
+                                               @RequestParam(name = "size", defaultValue = "20") int size,
+                                               @RequestParam(name = "q", required = false) String query) {
         if (page < 0 || size < 1 || size > MAX_SIZE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Số trang phải từ 0 trở lên và kích thước trang từ 1 đến " + MAX_SIZE + ".");
         }
-        return history.completed(currentUser.requireUserId(), page, size);
+        return query == null || query.isBlank() ? history.completed(currentUser.requireUserId(), page, size)
+                : history.completed(currentUser.requireUserId(), page, size, query.trim());
     }
 
     /** Another examiner's job, an unfinished one and an unknown id all answer 404. */

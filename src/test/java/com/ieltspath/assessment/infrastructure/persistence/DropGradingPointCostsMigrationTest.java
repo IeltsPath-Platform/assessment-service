@@ -24,7 +24,7 @@ class DropGradingPointCostsMigrationTest {
     @Test
     void removesTheUnusedTablesAndKeepsTheRest() throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration").load().migrate();
+                .locations("classpath:db/migration").target("49").load().migrate();
 
         Set<String> tables = new HashSet<>();
         try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
@@ -38,6 +38,6 @@ class DropGradingPointCostsMigrationTest {
             assertTrue(!tables.contains(dropped), dropped + " must be gone");
         }
         assertTrue(tables.containsAll(KEPT), "tables that are still in use must remain");
-        assertEquals(36, tables.size()); // 35 tables plus flyway_schema_history
+        assertEquals(36, tables.size()); // 35 tables plus flyway_schema_history at V49
     }
 }

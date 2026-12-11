@@ -59,7 +59,7 @@ public class ExaminerQaService {
      * The quality table with each examiner's name. Names come from one lookup for the whole table; when it fails the
      * table is still returned and the names are null.
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NEVER)
     public java.util.List<NamedExaminerQuality> qualityWithNames() {
         java.util.List<ExaminerQaRepository.ExaminerQuality> rows = repository.quality();
         java.util.Map<UUID, String> names = users.displayNames(

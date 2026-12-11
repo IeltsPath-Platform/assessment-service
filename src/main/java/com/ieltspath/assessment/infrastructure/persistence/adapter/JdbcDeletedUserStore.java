@@ -35,6 +35,13 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
                 VALUES (?, ?)
                 ON CONFLICT (user_id) DO NOTHING
                 """, userId, ts);
+        // Keep an authoritative tombstone even when deletion arrives before the first directory event.
+        jdbc.update("""
+                INSERT INTO staff_directory(user_id,display_name,folded_name,deleted,revision,event_id,occurred_at)
+                VALUES (?,NULL,'',true,0,?,?)
+                ON CONFLICT(user_id) DO UPDATE SET display_name=NULL,folded_name='',deleted=true,
+                    event_id=EXCLUDED.event_id,occurred_at=EXCLUDED.occurred_at
+                """,userId,eventId,ts);
         jdbc.update("""
                 INSERT INTO user_deletion_jobs (event_id, user_id, status, created_at)
                 VALUES (?, ?, 'PENDING', ?)
@@ -113,7 +120,8 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
     public static final java.util.Set<String> HANDLED_TABLES = java.util.Set.of(
             "assessment_attempts", "learner_submissions", "grading_jobs", "human_reviews", "human_review_submissions",
             "essay_grade_comparisons", "examiner_qa_reviews", "ai_gold_essays", "placement_speaking_grades",
-            "video_practice_attempts", "llm_usage_daily", "human_review_model_answers", "mock_attempt_starts", "mock_examiner_credit_intents");
+            "video_practice_attempts", "llm_usage_daily", "human_review_model_answers", "mock_attempt_starts", "mock_examiner_credit_intents",
+            "staff_directory_sync");
 
     /** Stands in for a deleted examiner or reviewer in columns that cannot be empty. */
     public static final UUID DELETED_USER = new UUID(0L, 0L);
@@ -124,6 +132,7 @@ public class JdbcDeletedUserStore implements DeletedUserStore {
      * go back to the queue. Statements run children first so every foreign key holds.
      */
     public void deleteUserAssessmentData(UUID userId) {
+        jdbc.update("DELETE FROM staff_directory_sync WHERE user_id = ?", userId);
         // Events about the learner carry their scores and bands; the table has no user column, the payload names them.
         jdbc.update("""
                 DELETE FROM outbox_events

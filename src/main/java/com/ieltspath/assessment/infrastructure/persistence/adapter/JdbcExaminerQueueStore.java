@@ -21,7 +21,7 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
         this.jdbc = jdbc;
         this.json = json;
     }
-    private static final String FROM = """
+    static final String FROM = """
             FROM grading_jobs j
             LEFT JOIN learner_submissions l ON l.id=j.submission_id
             LEFT JOIN human_review_submissions h ON h.id=j.human_review_submission_id
@@ -30,7 +30,7 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
             LEFT JOIN assessment_attempts a ON a.id=s.attempt_id
             LEFT JOIN human_reviews hr ON hr.grading_job_id=j.id
             """;
-    private static final String SELECT = """
+    static final String SELECT = """
             SELECT j.id, COALESCE(j.submission_id,j.human_review_submission_id) AS submission_id,
                    a.id AS attempt_id, i.id AS attempt_item_id, a.attempt_type,
                    COALESCE(h.source,a.attempt_type) AS source,j.skill,
@@ -45,20 +45,27 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
         return listByReason(mode, status, page, size, null);
     }
     @Override public QueuePage listByReason(String mode, String status, int page, int size, String reason) {
-        return page(null, mode, status, page, size, reason);
+        return page(null, mode, status, page, size, reason, "");
     }
     @Override public QueuePage listFor(UUID examinerId, String mode, String status, int page, int size) {
-        return page(examinerId, mode, status, page, size, null);
+        return page(examinerId, mode, status, page, size, null, "");
+    }
+    @Override public QueuePage listByReason(String mode, String status, int page, int size, String reason, String query) {
+        return page(null, mode, status, page, size, reason, query);
+    }
+    @Override public QueuePage listFor(UUID examinerId, String mode, String status, int page, int size, String query) {
+        return page(examinerId, mode, status, page, size, null, query);
     }
     /** Chosen jobs remain private; system reviews are visible while unclaimed, held by this examiner, or expired. */
-    private QueuePage page(UUID examiner, String mode, String status, int page, int size, String reason) {
+    private QueuePage page(UUID examiner, String mode, String status, int page, int size, String reason, String query) {
         var args = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource().addValue("mode", mode)
                 .addValue("status", status).addValue("reason", reason).addValue("limit", size)
-                .addValue("offset", (long)page*size).addValue("examiner", examiner == null ? null : examiner.toString());
+                .addValue("offset", (long)page*size).addValue("query", searchCode(query)).addValue("examiner", examiner == null ? null : examiner.toString());
         String scope = " AND (CAST(:examiner AS uuid) IS NULL OR (j.reason IS DISTINCT FROM 'QA_SAMPLE' AND ("
                 + "j.requested_examiner_id=CAST(:examiner AS uuid) OR (" + SystemReviewSql.belongsToPool("j")
                 + " AND (j.assigned_examiner_id IS NULL OR j.assigned_examiner_id=CAST(:examiner AS uuid)"
                 + " OR (j.status IN ('QUEUED','PROCESSING') AND j.claimed_at<CURRENT_TIMESTAMP-INTERVAL '48 hours'))))))";
+        scope += " AND strpos(lower(j.id::text), lower(:query)) > 0";
         var rows = jdbc.query(SELECT+FROM+" WHERE j.grading_mode=:mode AND j.status=:status AND (CAST(:reason AS VARCHAR) IS NULL OR j.reason=CAST(:reason AS VARCHAR))"
                 + scope
                 + " ORDER BY COALESCE(j.requested_at,j.created_at),j.id LIMIT :limit OFFSET :offset", args, JdbcExaminerQueueStore::entry);
@@ -66,14 +73,20 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
         return new QueuePage(rows, page, size, total == null ? 0 : total);
     }
     @Override public QueuePage claimedQaBy(UUID reviewerId, int page, int size) {
+        return claimedQaBy(reviewerId, page, size, "");
+    }
+    @Override public QueuePage claimedQaBy(UUID reviewerId, int page, int size, String query) {
         var args = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource().addValue("reviewer", reviewerId)
-                .addValue("limit", size).addValue("offset", (long) page * size);
+                .addValue("limit", size).addValue("offset", (long) page * size).addValue("query", searchCode(query));
         String open = " WHERE j.grading_mode='HUMAN' AND j.reason='QA_SAMPLE' AND j.assigned_examiner_id=:reviewer"
-                + " AND j.status IN ('QUEUED','PROCESSING')";
+                + " AND j.status IN ('QUEUED','PROCESSING') AND strpos(lower(j.id::text), lower(:query)) > 0";
         var rows = jdbc.query(SELECT + FROM + open + " ORDER BY j.claimed_at,j.id LIMIT :limit OFFSET :offset", args,
                 JdbcExaminerQueueStore::entry);
         Long total = jdbc.queryForObject("SELECT count(*) FROM grading_jobs j" + open, args, Long.class);
         return new QueuePage(rows, page, size, total == null ? 0 : total);
+    }
+    private static String searchCode(String query) {
+        return query == null ? "" : query.trim().replaceFirst("^#", "");
     }
     @Override public Optional<QueueEntry> find(UUID jobId) {
         return jdbc.query(SELECT+FROM+" WHERE j.id=:id AND j.grading_mode='HUMAN'", Map.of("id",jobId), JdbcExaminerQueueStore::entry).stream().findFirst();
@@ -237,7 +250,7 @@ public class JdbcExaminerQueueStore implements ExaminerQueueStore {
                 AND j.status='COMPLETED' AND h.status='IN_REVIEW'
                 """,args);
     }
-    private static QueueEntry entry(ResultSet r,int n) throws SQLException {
+    static QueueEntry entry(ResultSet r,int n) throws SQLException {
         var claimed=r.getTimestamp("claimed_at");
         return new QueueEntry(r.getObject("id",UUID.class),r.getObject("submission_id",UUID.class),
                 r.getObject("attempt_id",UUID.class),r.getObject("attempt_item_id",UUID.class),r.getString("attempt_type"),

@@ -20,6 +20,7 @@ public class DeadLetterReplayConfig {
     DeadLetterReplayer assessmentDeadLetterReplayer(ConnectionFactory connectionFactory, AmqpAdmin amqpAdmin) {
         // None of these listeners reads the routing key, so a replay goes straight back to the one queue that failed.
         return new DeadLetterReplayer(connectionFactory, amqpAdmin, List.of(
+                DeadLetterRoute.toQueue(StaffDirectoryMessagingConfig.DLQ, StaffDirectoryMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(EssayGradingCompletedMessagingConfig.DLQ, EssayGradingCompletedMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(PlacementSpeakingCompletedMessagingConfig.DLQ,
                         PlacementSpeakingCompletedMessagingConfig.QUEUE),

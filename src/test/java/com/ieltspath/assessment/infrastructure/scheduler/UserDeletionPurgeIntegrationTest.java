@@ -40,7 +40,8 @@ class UserDeletionPurgeIntegrationTest {
     /** Columns that name a person. A new table with one of them must be handled by the purge or kept on purpose. */
     static final Set<String> USER_COLUMNS = Set.of("user_id", "learner_id", "grader_user_id", "assigned_examiner_id",
             "requested_examiner_id", "examiner_id", "reviewer_id", "created_by");
-    static final Set<String> KEPT_TABLES = Set.of("deleted_users", "user_deletion_jobs");
+    // The directory keeps only an opaque identity/revision tombstone so delayed events cannot restore a name.
+    static final Set<String> KEPT_TABLES = Set.of("deleted_users", "user_deletion_jobs", "staff_directory");
 
     private static JdbcTemplate jdbc;
     private static DriverManagerDataSource dataSource;
@@ -82,6 +83,8 @@ class UserDeletionPurgeIntegrationTest {
         UUID doneReview = seeder.insert("human_reviews", Map.of("grading_job_id", doneJob, "grader_user_id", deleted,
                 "status", "COMPLETED"));
         jdbc.update("UPDATE examiner_qa_reviews SET examiner_id = ? WHERE submission_id = ?", deleted, otherSubmission);
+        jdbc.update("INSERT INTO staff_directory(user_id,display_name,folded_name,deleted,revision,occurred_at) VALUES (?,'Private name','private name',false,1,CURRENT_TIMESTAMP)",deleted);
+        jdbc.update("INSERT INTO staff_directory_sync(user_id) VALUES (?) ON CONFLICT DO NOTHING",deleted);
 
         Map<String, List<String>> personTables = seeder.userColumns(USER_COLUMNS);
         KEPT_TABLES.forEach(personTables::remove);
@@ -107,6 +110,8 @@ class UserDeletionPurgeIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT status FROM user_deletion_jobs WHERE event_id = ?", String.class, eventId))
                 .isEqualTo("DONE");
         assertThat(seeder.rowsMentioning(personTables, deleted)).as("rows that still name the deleted user").isEmpty();
+        assertThat(jdbc.queryForMap("SELECT display_name,folded_name,deleted,revision FROM staff_directory WHERE user_id=?",deleted))
+                .containsEntry("display_name",null).containsEntry("folded_name","").containsEntry("deleted",true).containsEntry("revision",1L);
         assertThat(seeder.rowsMentioning(personTables, other)).as("the other learner's rows").isEqualTo(othersBefore);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM learner_submissions WHERE id = ?", Integer.class, deletedSubmission))
                 .isZero();

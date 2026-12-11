@@ -21,7 +21,8 @@ class DeadLetterReplayConfigTest {
         Set<String> declared = Stream.<Declarables>of(
                         new EssayGradingCompletedMessagingConfig().essayGradingCompletedTopology(1),
                         new PlacementSpeakingCompletedMessagingConfig().placementSpeakingCompletedTopology(1),
-                        new UserDeletionMessagingConfig().assessmentUserDeletedTopology(1))
+                        new UserDeletionMessagingConfig().assessmentUserDeletedTopology(1),
+                        new StaffDirectoryMessagingConfig().staffDirectoryTopology(1))
                 .flatMap(topology -> topology.getDeclarablesByType(Queue.class).stream())
                 .map(Queue::getName)
                 .filter(name -> name.endsWith(".dlq"))

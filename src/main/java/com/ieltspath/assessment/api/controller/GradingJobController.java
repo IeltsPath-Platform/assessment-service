@@ -43,9 +43,11 @@ public class GradingJobController {
     @PreAuthorize("hasRole('EXAMINER')")
     public ExaminerQueueStore.QueuePage list(@RequestParam(name="mode",defaultValue="HUMAN") String mode,
             @RequestParam(name="status",defaultValue="QUEUED") String status,@RequestParam(name="page",defaultValue="0") int page,
-            @RequestParam(name="size",defaultValue="20") int size) {
+            @RequestParam(name="size",defaultValue="20") int size,
+            @RequestParam(name="q",required=false) String query) {
         // Examiners see their chosen jobs and eligible system reviews. Administrators are not granted this endpoint.
-        return listQueue.executeFor(currentUser.requireUserId(),mode,status,page,size);
+        return query == null || query.isBlank() ? listQueue.executeFor(currentUser.requireUserId(),mode,status,page,size)
+                : listQueue.executeFor(currentUser.requireUserId(),mode,status,page,size,query.trim());
     }
 
     @PostMapping("/{id}/claim")

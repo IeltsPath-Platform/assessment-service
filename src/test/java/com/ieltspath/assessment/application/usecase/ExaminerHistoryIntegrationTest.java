@@ -31,6 +31,33 @@ class ExaminerHistoryIntegrationTest extends ExaminerIntegrationSupport {
     }
 
     @Test
+    void codeSearchFiltersQueuesAndHistoryBeforePagingWithoutRevealingAnotherExaminersJobs() throws Exception {
+        UUID target = requestReview(examiner, "An essay.");
+        UUID unrelated = requestReview(examiner, "An essay.");
+        UUID privateJob = requestReview(other, "An essay.");
+        jdbc.update("UPDATE grading_jobs SET created_at=CURRENT_TIMESTAMP-INTERVAL '1 day' WHERE id=?", unrelated);
+        String token = "Bearer " + internalToken(examiner, "EXAMINER");
+        mvc.perform(get("/api/assessments/grading-jobs").param("size", "1").param("q", " #" + target.toString().toUpperCase() + " ")
+                        .header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(target.toString()))
+                .andExpect(jsonPath("$.content[0].learnerId").doesNotExist());
+        mvc.perform(get("/api/assessments/grading-jobs").param("q", privateJob.toString()).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/assessments/grading-jobs").param("q", "%_").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        grade(target, examiner);
+        grade(unrelated, examiner);
+        grade(privateJob, other);
+        mvc.perform(get("/api/assessments/examiners/me/completed").param("size", "1").param("q", "#" + target)
+                        .header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].jobId").value(target.toString()));
+        mvc.perform(get("/api/assessments/examiners/me/completed").param("q", privateJob.toString()).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
     void theExaminerListsAndOpensWhatTheyGradedNewestFirstAndNothingElse() throws Exception {
         UUID older = requestReview(examiner, "An essay.");
         UUID newer = requestReview(examiner, "An essay.");

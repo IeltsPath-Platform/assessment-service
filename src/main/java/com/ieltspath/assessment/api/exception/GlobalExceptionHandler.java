@@ -257,6 +257,23 @@ public class GlobalExceptionHandler {
                 userMessage, r.getRequestURI(), null, reason));
     }
 
+    @ExceptionHandler(com.ieltspath.search.InvalidSearchException.class)
+    public ResponseEntity<ErrorResponse> invalidSearch(com.ieltspath.search.InvalidSearchException e, HttpServletRequest r) {
+        return build(HttpStatus.BAD_REQUEST, e.getMessage(), r.getRequestURI(), Map.of("code", e.code()), e.code());
+    }
+
+    @ExceptionHandler(org.springframework.validation.BindException.class)
+    public ResponseEntity<ErrorResponse> queryBinding(org.springframework.validation.BindException e, HttpServletRequest r) {
+        return build(HttpStatus.BAD_REQUEST, "Bộ lọc tìm kiếm không hợp lệ. Vui lòng kiểm tra ngày và số bản ghi.",
+                r.getRequestURI(), null, "INVALID_FILTER");
+    }
+
+    @ExceptionHandler(com.ieltspath.assessment.application.exception.StaffDirectoryUnavailableException.class)
+    public ResponseEntity<ErrorResponse> directoryUnavailable(Exception e, HttpServletRequest r) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "Danh sách tên giám khảo đang được đồng bộ. Vui lòng thử lại sau.",
+                r.getRequestURI(), null, "STAFF_DIRECTORY_UNAVAILABLE");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> generic(Exception e, HttpServletRequest r) {
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Hệ thống gặp lỗi nội bộ, vui lòng thử lại sau.",

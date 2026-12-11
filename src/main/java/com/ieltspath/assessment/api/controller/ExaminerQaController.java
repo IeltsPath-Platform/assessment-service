@@ -36,15 +36,19 @@ public class ExaminerQaController {
 
     @GetMapping("/queue")
     public ExaminerQueueStore.QueuePage queue(@RequestParam(name = "page", defaultValue = "0") int page,
-                                               @RequestParam(name = "size", defaultValue = "20") int size) {
-        return queue.execute("HUMAN", "QUEUED", page, size, "QA_SAMPLE");
+                                               @RequestParam(name = "size", defaultValue = "20") int size,
+                                               @RequestParam(name = "q", required = false) String query) {
+        return query == null || query.isBlank() ? queue.execute("HUMAN", "QUEUED", page, size, "QA_SAMPLE")
+                : queue.execute("HUMAN", "QUEUED", page, size, "QA_SAMPLE", query.trim());
     }
 
     /** Essays the caller claimed and has not reviewed yet, so they can be found again after leaving the page. */
     @GetMapping("/mine")
     public ExaminerQueueStore.QueuePage mine(@RequestParam(name = "page", defaultValue = "0") int page,
-                                              @RequestParam(name = "size", defaultValue = "20") int size) {
-        return queue.claimedQaBy(currentUser.requireUserId(), page, size);
+                                              @RequestParam(name = "size", defaultValue = "20") int size,
+                                               @RequestParam(name = "q", required = false) String query) {
+        return query == null || query.isBlank() ? queue.claimedQaBy(currentUser.requireUserId(), page, size)
+                : queue.claimedQaBy(currentUser.requireUserId(), page, size, query.trim());
     }
 
     @PostMapping("/{jobId}/claim")

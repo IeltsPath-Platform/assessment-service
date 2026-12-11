@@ -15,6 +15,9 @@ import java.util.UUID;
 public interface ExaminerHistoryStore {
     /** The jobs the examiner finished, newest first. QA samples and work without a structured review are not listed. */
     Page completed(UUID examinerId, int page, int size);
+    default Page completed(UUID examinerId, int page, int size, String query) {
+        throw new UnsupportedOperationException("History search is not supported by this store");
+    }
 
     /** The examiner's finished review of one job; empty when it is not theirs, not finished, or has no structured review. */
     Optional<GradedReview> review(UUID examinerId, UUID jobId);

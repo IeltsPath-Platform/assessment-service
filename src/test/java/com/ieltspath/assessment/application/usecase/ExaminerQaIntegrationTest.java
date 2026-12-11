@@ -49,6 +49,14 @@ class ExaminerQaIntegrationTest extends ExaminerIntegrationSupport {
         assertEquals(1, count("SELECT count(*) FROM grading_jobs WHERE id=? AND reason='QA_SAMPLE' AND status='QUEUED'", qaJob));
 
         UUID reviewer = UUID.randomUUID();
+        mvc.perform(get("/api/assessments/qa-reviews/queue").param("q", " #" + qaJob.toString().toUpperCase() + " ").param("size", "1")
+                        .with(user(reviewer.toString()).roles("CONTENT_AUTHOR")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(qaJob.toString()));
+        mvc.perform(get("/api/assessments/qa-reviews/queue").param("q", originalJob.toString())
+                        .with(user(reviewer.toString()).roles("CONTENT_AUTHOR")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+
         MvcResult essay = mvc.perform(get("/api/assessments/qa-reviews/{id}/essay", qaJob)
                         .with(user(reviewer.toString()).roles("CONTENT_AUTHOR")))
                 .andExpect(status().isForbidden()).andReturn();
@@ -64,6 +72,12 @@ class ExaminerQaIntegrationTest extends ExaminerIntegrationSupport {
                 .andExpect(jsonPath("$.content[0].id").value(qaJob.toString()))
                 .andExpect(jsonPath("$.content[0].reason").value("QA_SAMPLE"));
         mvc.perform(get("/api/assessments/qa-reviews/mine")
+                        .with(user(UUID.randomUUID().toString()).roles("CONTENT_AUTHOR")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/assessments/qa-reviews/mine").param("q", qaJob.toString()).param("size", "1")
+                        .with(user(reviewer.toString()).roles("CONTENT_AUTHOR")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/assessments/qa-reviews/mine").param("q", qaJob.toString())
                         .with(user(UUID.randomUUID().toString()).roles("CONTENT_AUTHOR")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         essay = mvc.perform(get("/api/assessments/qa-reviews/{id}/essay", qaJob)
