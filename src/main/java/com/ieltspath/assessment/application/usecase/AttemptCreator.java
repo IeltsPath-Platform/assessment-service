@@ -135,7 +135,7 @@ public class AttemptCreator {
         snapshot.put("groups", section.groups().stream().map(this::groupSnapshot).toList());
         if (section.audio() != null) {
             Map<String, Object> audio = new LinkedHashMap<>();
-            audio.put("url", section.audio().mediaUrl());
+            audio.put("url", section.audio().stableUrl());
             audio.put("durationSeconds", section.audio().durationSeconds());
             snapshot.put("audio", audio);
             Map<String, Object> solution = new LinkedHashMap<>();

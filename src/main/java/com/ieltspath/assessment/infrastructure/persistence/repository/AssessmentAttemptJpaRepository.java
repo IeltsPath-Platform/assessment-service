@@ -12,6 +12,8 @@ import java.time.Instant;
 public interface AssessmentAttemptJpaRepository extends JpaRepository<AssessmentAttemptJpaEntity, UUID> {
     Optional<AssessmentAttemptJpaEntity> findByIdAndUserId(UUID id, UUID userId);
     List<AssessmentAttemptJpaEntity> findByUserIdOrderByCreatedAtDesc(UUID userId);
+    List<AssessmentAttemptJpaEntity> findByUserIdAndPackageVersionIdAndAttemptTypeOrderByCreatedAtDesc(
+            UUID userId, UUID packageVersionId, com.ieltspath.assessment.domain.vo.AttemptType attemptType);
     long countByUserIdAndAttemptTypeAndCreatedAtGreaterThanEqualAndStatusNot(UUID userId,
             com.ieltspath.assessment.domain.vo.AttemptType attemptType, Instant since,
             com.ieltspath.assessment.domain.vo.AttemptStatus status);

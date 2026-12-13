@@ -12,6 +12,9 @@ public interface AssessmentAttemptRepository {
     Optional<AssessmentAttempt> findById(UUID id);
     Optional<AssessmentAttempt> findByIdAndUserId(UUID id, UUID userId);
     List<AssessmentAttempt> findByUserId(UUID userId);
+    /** The learner's attempts of one package version and type, newest first, in any status. */
+    List<AssessmentAttempt> findNewestFirst(UUID userId, UUID packageVersionId,
+                                            com.ieltspath.assessment.domain.vo.AttemptType type);
     long countPlacementAttemptsSince(UUID userId, Instant since);
     /**
      * Mock attempts started since then, not counting cancelled ones or ones whose result is partial: an attempt whose fee

@@ -114,10 +114,10 @@ start and eligibility flow. Existing attempt reads and progress retain their own
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/assessments/attempts` | Create an attempt from a Content package version |
+| `POST` | `/api/assessments/attempts` | Create an attempt from a Content package version. An unfinished topic test, or an unfinished practice run of the same parts and mode whose time has not run out, is returned instead |
 | `GET` | `/api/assessments/attempts/placement/current` | Caller's newest `PLACEMENT` attempt in any status; `204` (no body) when they never started one |
 | `GET` | `/api/assessments/attempts/{id}` | Read an owned attempt |
-| `GET` | `/api/assessments/attempts/{id}/structure` | Read the owned attempt structure |
+| `GET` | `/api/assessments/attempts/{id}/structure` | Read the owned attempt structure. A submitted practice run that no longer holds every question of its parts answers `422 ATTEMPT_NOT_REBUILDABLE` |
 | `POST` | `/api/assessments/attempts/{id}/sections/{sectionId}/start` | Record when the learner first opens a section (`204`); repeating it is harmless |
 | `POST` | `/api/assessments/attempts/{id}/sections/{sectionId}/complete` | Finish a section (`204`); its items then reject new responses. Repeating it is harmless |
 | `GET` | `/api/assessments/attempts/{id}/responses` | Saved responses of an owned attempt with their `revision`, so a client can resume |

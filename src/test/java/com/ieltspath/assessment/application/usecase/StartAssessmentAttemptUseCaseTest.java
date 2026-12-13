@@ -93,6 +93,103 @@ class StartAssessmentAttemptUseCaseTest {
     }
 
     @Test
+    void anUnfinishedTopicTestIsContinuedInsteadOfStartingAnother() {
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("TOPIC_TEST", "Paragraph A.")));
+        var open = AssessmentAttempt.start(userId, versionId, UUID.randomUUID(), AttemptType.TOPIC_GATE,
+                AttemptMode.STANDARD, AttemptChannel.WEB, null, com.ieltspath.assessment.domain.vo.AttemptScope.FULL, null, null);
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.TOPIC_GATE)).thenReturn(List.of(open));
+
+        var resumed = useCase().execute(command());
+
+        assertEquals(open.getId(), resumed.id());
+        verify(attempts, never()).save(any());
+        verifyNoInteractions(sections, items);
+    }
+
+    @Test
+    void openingTheSamePracticeTestAgainContinuesTheUnfinishedRun() {
+        PackageVersion practice = version("PRACTICE_TEST", "Paragraph A.");
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(practice));
+        var open = practiceRun(AttemptMode.STANDARD, null);
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.OFFICIAL_PRACTICE)).thenReturn(List.of(open));
+        holdsPartsOf(open, practice.sections().getFirst().sectionId());
+
+        var resumed = useCase().execute(command());
+
+        assertEquals(open.getId(), resumed.id());
+        verify(attempts, never()).save(any());
+        verifyNoInteractions(items);
+    }
+
+    @Test
+    void aSubmittedPracticeRunIsNotBroughtBackNorAnOlderUnfinishedOne() {
+        PackageVersion practice = version("PRACTICE_TEST", "Paragraph A.");
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(practice));
+        var submitted = practiceRun(AttemptMode.STANDARD, null);
+        submitted.submit(java.time.Instant.now());
+        var abandoned = practiceRun(AttemptMode.STANDARD, null);
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.OFFICIAL_PRACTICE))
+                .thenReturn(List.of(submitted, abandoned));
+        holdsPartsOf(submitted, practice.sections().getFirst().sectionId());
+
+        var started = useCase().execute(command());
+
+        assertNotEquals(submitted.getId(), started.id());
+        assertNotEquals(abandoned.getId(), started.id());
+        verify(attempts).save(any());
+    }
+
+    @Test
+    void anUnfinishedRunOfAnotherModeOrOtherPartsIsNotContinued() {
+        PackageVersion practice = version("PRACTICE_TEST", "Paragraph A.");
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(practice));
+        var timed = practiceRun(AttemptMode.TIMED, java.time.Instant.now().plusSeconds(600));
+        var otherParts = practiceRun(AttemptMode.STANDARD, null);
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.OFFICIAL_PRACTICE))
+                .thenReturn(List.of(timed, otherParts));
+        holdsPartsOf(otherParts, UUID.randomUUID());
+
+        var started = useCase().execute(command());
+
+        assertNotEquals(timed.getId(), started.id());
+        assertNotEquals(otherParts.getId(), started.id());
+        verify(attempts).save(any());
+    }
+
+    @Test
+    void aTimedRunIsContinuedOnlyWhileItsTimeRuns() {
+        PackageVersion practice = timedPracticeVersion();
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(practice));
+        var running = practiceRun(AttemptMode.TIMED, java.time.Instant.now().plusSeconds(600));
+        var over = practiceRun(AttemptMode.TIMED, java.time.Instant.now().minusSeconds(1));
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.OFFICIAL_PRACTICE))
+                .thenReturn(List.of(running), List.of(over));
+        holdsPartsOf(running, practice.sections().getFirst().sectionId());
+        holdsPartsOf(over, practice.sections().getFirst().sectionId());
+        var timedCommand = new StartAssessmentAttemptCommand(userId, versionId, AttemptMode.TIMED, AttemptChannel.WEB);
+
+        assertEquals(running.getId(), useCase().execute(timedCommand).id());
+        assertNotEquals(over.getId(), useCase().execute(timedCommand).id());
+    }
+
+    private AssessmentAttempt practiceRun(AttemptMode mode, java.time.Instant expiresAt) {
+        return AssessmentAttempt.start(userId, versionId, UUID.randomUUID(), AttemptType.OFFICIAL_PRACTICE, mode,
+                AttemptChannel.WEB, expiresAt, com.ieltspath.assessment.domain.vo.AttemptScope.FULL, null);
+    }
+
+    private void holdsPartsOf(AssessmentAttempt attempt, UUID contentSectionId) {
+        when(sections.findByAttemptId(attempt.getId())).thenReturn(List.of(new AttemptSection(UUID.randomUUID(),
+                attempt.getId(), contentSectionId, 1, "{}")));
+    }
+
+    private PackageVersion timedPracticeVersion() {
+        Section plain = version("PRACTICE_TEST", "Paragraph A.").sections().getFirst();
+        return new PackageVersion(versionId, UUID.randomUUID(), "PRACTICE_TEST", List.of(new Section(plain.sectionId(),
+                plain.title(), plain.skill(), plain.instructions(), plain.sortOrder(), plain.passage(), plain.audio(),
+                plain.items(), null, 1200, List.of())), null);
+    }
+
+    @Test
     void placementPoolIsCapturedOnTheAttemptAtStart() {
         when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("PLACEMENT_TEST", null,
                 PlacementPool.BAND_0_3)));
@@ -311,6 +408,7 @@ class StartAssessmentAttemptUseCaseTest {
         return new StartAssessmentAttemptUseCase(content,
                 new AttemptCreator(attempts, sections, items, knowledgeSnapshot, json,
                         org.mockito.Mockito.mock(com.ieltspath.assessment.application.port.PlacementAttemptLock.class), 3,
-                        org.mockito.Mockito.mock(com.ieltspath.assessment.application.port.TestExaminerReviewStore.class)), entitlement);
+                        org.mockito.Mockito.mock(com.ieltspath.assessment.application.port.TestExaminerReviewStore.class)),
+                entitlement, attempts, sections);
     }
 }

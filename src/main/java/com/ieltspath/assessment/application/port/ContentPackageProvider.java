@@ -42,8 +42,15 @@ public interface ContentPackageProvider {
 
     record QuestionGroup(UUID groupId, int sortOrder, String formatCode, String instructions) {}
 
-    /** Duration and transcript may be absent on older Content assets. */
-    record Audio(UUID assetId, String mediaUrl, Integer durationSeconds, String transcript) {}
+    /**
+     * Duration and transcript may be absent on older Content assets. {@code mediaUrl} plays now and may expire
+     * (Premium audio); {@code stableUrl} does not, and is the only one that may be stored.
+     */
+    record Audio(UUID assetId, String mediaUrl, Integer durationSeconds, String transcript, String stableUrl) {
+        public Audio(UUID assetId, String mediaUrl, Integer durationSeconds, String transcript) {
+            this(assetId, mediaUrl, durationSeconds, transcript, mediaUrl);
+        }
+    }
 
     /** {@code options} is null for a fill question; {@code answerSpec} follows answer-spec v1. */
     record Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,

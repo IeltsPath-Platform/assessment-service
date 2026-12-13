@@ -189,6 +189,12 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.TOO_MANY_REQUESTS, e.getMessage(), r.getRequestURI(), null, "MOCK_LIMIT_REACHED");
     }
 
+    @ExceptionHandler(com.ieltspath.assessment.domain.exception.AttemptNotRebuildableException.class)
+    public ResponseEntity<ErrorResponse> notRebuildable(
+            com.ieltspath.assessment.domain.exception.AttemptNotRebuildableException e, HttpServletRequest r) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage(), r.getRequestURI(), null, "ATTEMPT_NOT_REBUILDABLE");
+    }
+
     @ExceptionHandler(PackageNotAttemptableException.class)
     public ResponseEntity<ErrorResponse> notAttemptable(PackageNotAttemptableException e, HttpServletRequest r) {
         return build(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage(), r.getRequestURI(), null,

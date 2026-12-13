@@ -6,6 +6,11 @@ import com.ieltspath.assessment.application.port.LearnerEntitlement;
 import com.ieltspath.assessment.application.exception.PremiumRequiredException;
 import com.ieltspath.assessment.application.result.AssessmentAttemptResult;
 import com.ieltspath.assessment.domain.exception.AssessmentNotFoundException;
+import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
+import com.ieltspath.assessment.domain.repository.AttemptSectionRepository;
+import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
+import com.ieltspath.assessment.domain.entity.AttemptSection;
+import com.ieltspath.assessment.domain.vo.AttemptStatus;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.AttemptScope;
 import com.ieltspath.assessment.domain.vo.Skill;
@@ -13,6 +18,9 @@ import com.ieltspath.assessment.domain.exception.PackageNotAttemptableException;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,12 +32,18 @@ public class StartAssessmentAttemptUseCase {
     private final ContentPackageProvider content;
     private final AttemptCreator creator;
     private final LearnerEntitlement entitlement;
+    private final AssessmentAttemptRepository attempts;
+
+    private final AttemptSectionRepository sections;
 
     public StartAssessmentAttemptUseCase(ContentPackageProvider content, AttemptCreator creator,
-                                         LearnerEntitlement entitlement) {
+                                         LearnerEntitlement entitlement, AssessmentAttemptRepository attempts,
+                                         AttemptSectionRepository sections) {
         this.content = content;
         this.creator = creator;
         this.entitlement = entitlement;
+        this.attempts = attempts;
+        this.sections = sections;
     }
 
     public AssessmentAttemptResult execute(StartAssessmentAttemptCommand command) {
@@ -42,6 +56,13 @@ public class StartAssessmentAttemptUseCase {
         }
         if (packageVersion.requiredFeatureKey() != null && !entitlement.premium()) {
             throw new PremiumRequiredException();
+        }
+        // A topic test has no clock: leaving it and starting again continues the unfinished attempt and its answers.
+        if (type == AttemptType.TOPIC_GATE) {
+            var unfinished = attempts.findNewestFirst(command.userId(), command.packageVersionId(), type).stream()
+                    .findFirst()
+                    .filter(attempt -> attempt.getStatus() == AttemptStatus.IN_PROGRESS);
+            if (unfinished.isPresent()) return AssessmentAttemptResult.from(unfinished.get());
         }
         List<ContentPackageProvider.Section> allSections = packageVersion.sections();
         List<ContentPackageProvider.Section> selected = allSections;
@@ -70,6 +91,10 @@ public class StartAssessmentAttemptUseCase {
                 throw new PackageNotAttemptableException("Các phần thi được chọn phải thuộc cùng một kỹ năng.");
             }
         }
+        if (practiceTest) {
+            var unfinished = unfinishedRun(command, selected);
+            if (unfinished.isPresent()) return AssessmentAttemptResult.from(unfinished.get());
+        }
         Instant expiresAt = null;
         // Only practice tests run a section clock; every other package type keeps starting without a deadline.
         if (practiceTest && command.mode() == com.ieltspath.assessment.domain.vo.AttemptMode.TIMED) {
@@ -81,5 +106,26 @@ public class StartAssessmentAttemptUseCase {
         }
         return creator.create(command, type, packageVersion, selected, scope, skill, expiresAt,
                 type == AttemptType.PLACEMENT ? packageVersion.placementPool() : null);
+    }
+
+    /**
+     * Opening the same parts of a practice test in the same mode again continues the unfinished run and its answers. Only
+     * the newest such run counts, so one that was abandoned before a submitted run is not brought back; a timed run whose
+     * time is over is not continued either.
+     */
+    private Optional<AssessmentAttempt> unfinishedRun(StartAssessmentAttemptCommand command,
+                                                      List<ContentPackageProvider.Section> selected) {
+        var wanted = selected.stream().map(ContentPackageProvider.Section::sectionId).collect(Collectors.toSet());
+        return attempts.findNewestFirst(command.userId(), command.packageVersionId(), AttemptType.OFFICIAL_PRACTICE)
+                .stream()
+                .filter(attempt -> attempt.getMode() == command.mode() && wanted.equals(partsOf(attempt.getId())))
+                .findFirst()
+                .filter(attempt -> attempt.getStatus() == AttemptStatus.IN_PROGRESS)
+                .filter(attempt -> attempt.getExpiresAt() == null || attempt.getExpiresAt().isAfter(Instant.now()));
+    }
+
+    private java.util.Set<UUID> partsOf(UUID attemptId) {
+        return sections.findByAttemptId(attemptId).stream().map(AttemptSection::contentSectionId)
+                .collect(Collectors.toSet());
     }
 }

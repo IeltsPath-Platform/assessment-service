@@ -93,7 +93,8 @@ public class ContentPackageClient implements ContentPackageProvider {
                 || (audio.durationSeconds() != null && audio.durationSeconds() < 0)) {
             throw invalid();
         }
-        return new Audio(audio.assetId(), audio.mediaUrl(), audio.durationSeconds(), audio.transcript());
+        return new Audio(audio.assetId(), audio.mediaUrl(), audio.durationSeconds(), audio.transcript(),
+                audio.stableUrl() == null || audio.stableUrl().isBlank() ? audio.mediaUrl() : audio.stableUrl());
     }
 
     private static Item toItem(ItemResponse item) {
@@ -136,7 +137,8 @@ public class ContentPackageClient implements ContentPackageProvider {
     private record GroupResponse(UUID groupId, int sortOrder, String formatCode, String instructions) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record AudioResponse(UUID assetId, String mediaUrl, Integer durationSeconds, String transcript) {}
+    private record AudioResponse(UUID assetId, String mediaUrl, Integer durationSeconds, String transcript,
+                                 String stableUrl) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record ItemResponse(UUID questionVersionId, int sortOrder, String stem, List<OptionResponse> options,
