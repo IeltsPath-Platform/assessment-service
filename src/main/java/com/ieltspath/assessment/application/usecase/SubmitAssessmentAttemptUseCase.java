@@ -39,6 +39,7 @@ public class SubmitAssessmentAttemptUseCase {
 
     @Transactional(noRollbackFor = AttemptExpiredException.class)
     public AssessmentAttemptResult execute(SubmitAssessmentAttemptCommand c) {
+        repository.lockForChange(c.attemptId());
         var attempt = repository.findByIdAndUserId(c.attemptId(), c.userId())
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài thi. Vui lòng kiểm tra lại."));
         if (attempt.getStatus() == AttemptStatus.SUBMITTED) {

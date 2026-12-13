@@ -13,6 +13,7 @@ import com.ieltspath.assessment.domain.repository.AttemptItemRepository;
 import com.ieltspath.assessment.domain.repository.AttemptResponseRepository;
 import com.ieltspath.assessment.domain.repository.AttemptSectionRepository;
 import com.ieltspath.assessment.domain.vo.AttemptStatus;
+import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.ElapsedTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ public class SaveAttemptResponseUseCase {
 
     @Transactional
     public AttemptResponseResult execute(SaveAttemptResponseCommand command) {
+        attempts.lockForChange(command.attemptId());
         var attempt = attempts.findByIdAndUserId(command.attemptId(), command.userId())
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy lượt làm bài thi. Vui lòng kiểm tra lại."));
         // A mock exam may have run out of time since the learner's last request: lock what is due before saving.
@@ -58,8 +60,14 @@ public class SaveAttemptResponseUseCase {
 
         var item = items.findByIdAndAttemptId(command.itemId(), command.attemptId())
                 .orElseThrow(() -> new AssessmentNotFoundException("Không tìm thấy câu hỏi trong lượt làm bài."));
-        if (sections.findById(item.attemptSectionId()).filter(AttemptSection::completed).isPresent()) {
+        var section = sections.findById(item.attemptSectionId());
+        if (section.filter(AttemptSection::completed).isPresent()) {
             throw new InvalidAssessmentStateException("Phần thi của câu hỏi này đã được hoàn thành.");
+        }
+        // The skills of a mock exam open one after another; answering ahead would take time from a later one.
+        if (attempt.getAttemptType() == AttemptType.MOCK
+                && section.filter(found -> found.startedAt() == null).isPresent()) {
+            throw new InvalidAssessmentStateException("Phần thi của câu hỏi này chưa mở.");
         }
 
         var oldResponse = responses.findByAttemptItemId(command.itemId());

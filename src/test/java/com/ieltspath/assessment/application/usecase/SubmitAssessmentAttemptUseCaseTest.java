@@ -52,7 +52,7 @@ class SubmitAssessmentAttemptUseCaseTest {
                 AttemptType.OFFICIAL_PRACTICE, AttemptMode.TIMED, AttemptChannel.WEB, AttemptStatus.IN_PROGRESS,
                 now.minusSeconds(60), null, now.plusSeconds(600), 0, now, now);
         AssessmentAttempt late = new AssessmentAttempt(UUID.randomUUID(), userId, UUID.randomUUID(),
-                AttemptType.OFFICIAL_PRACTICE, AttemptMode.TIMED, AttemptChannel.WEB, AttemptStatus.IN_PROGRESS,
+                AttemptType.TOPIC_GATE, AttemptMode.TIMED, AttemptChannel.WEB, AttemptStatus.IN_PROGRESS,
                 now.minusSeconds(900), null, now.minusSeconds(300), 0, now, now);
         AssessmentAttemptRepository repository = mock(AssessmentAttemptRepository.class);
         AttemptSectionRepository sections = mock(AttemptSectionRepository.class);
