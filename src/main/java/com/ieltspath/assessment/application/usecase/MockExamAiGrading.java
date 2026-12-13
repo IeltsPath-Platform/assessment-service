@@ -143,7 +143,11 @@ public class MockExamAiGrading {
      * collected whatever stage it is at. An item with a hand-in, or with an empty draft, is left as it is.
      */
     private Map<UUID, UUID> withSavedDrafts(AssessmentAttempt attempt, List<UUID> essayItems, Map<UUID, UUID> handedIn) {
-        List<UUID> missing = essayItems.stream().filter(id -> !handedIn.containsKey(id)).toList();
+        List<UUID> notGradable = essayItems.stream().filter(id -> !handedIn.containsKey(id)).toList();
+        if (notGradable.isEmpty()) return handedIn;
+        // An essay handed in blank stays blank: an older draft must not be graded in its place.
+        var handedInBlank = jobs.itemsWithEssayHandIn(notGradable);
+        List<UUID> missing = notGradable.stream().filter(id -> !handedInBlank.contains(id)).toList();
         if (missing.isEmpty()) return handedIn;
         Map<UUID, UUID> all = new HashMap<>(handedIn);
         Instant now = Instant.now();

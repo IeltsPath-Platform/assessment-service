@@ -46,9 +46,12 @@ class PlacementSpeakingTimeoutIntegrationTest {
                 List.of(new SpeakingGradingRequestedV1.Item(UUID.randomUUID(),1,1,"Question","speaking/"+user+"/one.wav"))));
         grades.enqueue(request,now.minusSeconds(1));
 
-        assertEquals(List.of(attempt),grades.failExpired(now,50));
+        assertEquals(List.of(attempt),grades.expiredPending(now,50));
+        assertFalse(grades.failExpired(attempt,now.minusSeconds(60)));
+        assertTrue(grades.failExpired(attempt,now));
         assertEquals("FAILED",grades.find(attempt).orElseThrow().status());
-        assertEquals(List.of(),grades.failExpired(now,50));
+        assertEquals(List.of(),grades.expiredPending(now,50));
+        assertFalse(grades.failExpired(attempt,now));
     }
 
     @Test void duplicateCompletionEventIsConsumedOnce() {

@@ -68,6 +68,14 @@ public class AssessmentResultCompleter {
     @Transactional(propagation = Propagation.MANDATORY)
     public AssessmentResult complete(AssessmentAttempt attempt, AssessmentResult result, List<AttemptItem> items,
                                      List<ItemResult> graded, Set<UUID> pendingItems, Instant completedAt) {
+        return complete(attempt, result, items, graded, pendingItems, completedAt, false);
+    }
+
+    /** @param awaitingExaminer a placement result whose skill an examiner still grades; the event marks it partial */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AssessmentResult complete(AssessmentAttempt attempt, AssessmentResult result, List<AttemptItem> items,
+                                     List<ItemResult> graded, Set<UUID> pendingItems, Instant completedAt,
+                                     boolean awaitingExaminer) {
         requireFullyGraded(result, items, graded, pendingItems);
         // Match PostgreSQL's precision so later versions retain the exact timestamp announced in version one.
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
@@ -78,7 +86,7 @@ public class AssessmentResultCompleter {
         UUID eventId = UUID.randomUUID();
         var event = events.create(eventId, now, attempt, completed, items, graded,
                 knowledgeSnapshot.findByAttemptItemIds(itemIds), judgments.findByItemResultIds(itemResultIds),
-                errors.findByResultId(completed.id()), pendingItems);
+                errors.findByResultId(completed.id()), pendingItems, awaitingExaminer);
         outbox.save(OutboxEvent.pending(eventId, AGGREGATE_TYPE, completed.id().toString(),
                 AssessmentCompletedV2.EVENT_TYPE, events.toJson(event), now));
         return completed;

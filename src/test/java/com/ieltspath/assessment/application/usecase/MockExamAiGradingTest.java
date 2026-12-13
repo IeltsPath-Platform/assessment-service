@@ -248,6 +248,17 @@ class MockExamAiGradingTest {
     }
 
     @Test
+    void anEssayHandedInBlankIsNotReplacedByAnOlderDraft() {
+        when(jobs.submittedEssays(anyCollection())).thenReturn(Map.of(task2.id(), UUID.randomUUID()));
+        when(jobs.itemsWithEssayHandIn(List.of(task1.id()))).thenReturn(java.util.Set.of(task1.id()));
+        when(speakingGrades.recordings(attemptId, attempt.getUserId())).thenReturn(List.of());
+
+        grading.onSubmit(attempt);
+
+        verify(submissions, never()).save(any());
+    }
+
+    @Test
     void anExamWithNothingToGradeIsCompletedAtOnce() {
         when(jobs.submittedEssays(anyCollection())).thenReturn(Map.of());
         when(speakingGrades.recordings(attemptId, attempt.getUserId())).thenReturn(List.of());

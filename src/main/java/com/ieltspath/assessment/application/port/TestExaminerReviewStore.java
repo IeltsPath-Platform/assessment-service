@@ -17,6 +17,11 @@ public interface TestExaminerReviewStore {
     List<UUID> legacyJobIds(int limit);
     Optional<LegacyJob> lockLegacyJob(UUID jobId);
     void cancelLegacy(UUID jobId);
+    /**
+     * What the examiner marked on the finished reviews of an attempt, by review id: the essay with the marked pieces, or the
+     * Speaking notes. Read only for the learner's own report.
+     */
+    default java.util.Map<UUID, Marks> marksForAttempt(UUID attemptId) { return java.util.Map.of(); }
 
     record Essay(UUID submissionId, UUID attemptId, UUID itemId, UUID learnerId, String attemptType,
                  String text, JsonNode question, JsonNode answer) {}
@@ -25,5 +30,9 @@ public interface TestExaminerReviewStore {
                   UUID examinerId, String skill) {
         public boolean done() { return "DONE".equals(status); }
     }
+    /** The storage key of one answer the learner recorded for a review, by its position; empty when there is none. */
+    default Optional<String> recordingKey(UUID reviewId, int index) { return Optional.empty(); }
+    /** {@code questions} is the question of each recorded answer, in recording order; Speaking only. */
+    record Marks(String essayText, JsonNode annotations, JsonNode speakingDetail, List<String> questions) {}
     record LegacyJob(UUID jobId, UUID attemptId, UUID itemId, UUID submissionId, String attemptType, String reason) {}
 }

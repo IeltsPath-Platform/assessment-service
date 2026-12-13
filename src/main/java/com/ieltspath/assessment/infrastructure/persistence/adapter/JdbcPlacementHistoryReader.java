@@ -19,7 +19,16 @@ public class JdbcPlacementHistoryReader implements PlacementHistoryReader {
 
     @Override
     public List<Item> find(UUID userId, long offset, int limit) {
-        var params = new MapSqlParameterSource().addValue("userId", userId)
+        return submitted("PLACEMENT", userId, offset, limit);
+    }
+
+    @Override
+    public List<Item> findMock(UUID userId, long offset, int limit) {
+        return submitted("MOCK", userId, offset, limit);
+    }
+
+    private List<Item> submitted(String attemptType, UUID userId, long offset, int limit) {
+        var params = new MapSqlParameterSource().addValue("userId", userId).addValue("type", attemptType)
                 .addValue("offset", offset).addValue("limit", limit);
         return jdbc.query("""
                 SELECT a.id, a.placement_pool, a.submitted_at, latest.id AS result_id, latest.overall_band,
@@ -32,7 +41,7 @@ public class JdbcPlacementHistoryReader implements PlacementHistoryReader {
                     ORDER BY r.result_version DESC
                     LIMIT 1
                 ) latest ON TRUE
-                WHERE a.user_id = :userId AND a.attempt_type = 'PLACEMENT' AND a.status = 'SUBMITTED'
+                WHERE a.user_id = :userId AND a.attempt_type = :type AND a.status = 'SUBMITTED'
                 ORDER BY a.submitted_at DESC, a.id DESC
                 LIMIT :limit OFFSET :offset
                 """, params, (rs, row) -> {

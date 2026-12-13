@@ -18,6 +18,15 @@ public class TestExaminerResultService {
                                      ExaminerQaService qa, AttemptGradingRouter assembler) {
         this.reviews=reviews; this.comparisons=comparisons; this.qa=qa; this.assembler=assembler;
     }
+    /**
+     * True when the review belongs to a placement test. Its learner is told once the whole result is ready, so the finished
+     * review itself is not announced.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public boolean isPlacementReview(UUID reviewId) {
+        return reviews.find(reviewId).map(review -> assembler.isPlacement(review.attemptId())).orElse(false);
+    }
+
     /** True means the review belongs to a test and must not be announced as a Learning practice submission. */
     @Transactional(propagation=Propagation.MANDATORY)
     public boolean onReviewFinished(UUID reviewId) {

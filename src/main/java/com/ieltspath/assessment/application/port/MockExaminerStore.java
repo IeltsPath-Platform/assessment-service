@@ -3,6 +3,7 @@ package com.ieltspath.assessment.application.port;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +18,14 @@ public interface MockExaminerStore {
     List<Review> reviews(UUID attemptId);
 
     Optional<Target> targetOf(UUID reviewSubmissionId);
+
+    /** What the examiner marked on the finished reviews of a mock exam, by review id, for the learner's own report. */
+    default Map<UUID, com.ieltspath.assessment.application.result.PlacementResult.ExaminerMarks> marksForAttempt(UUID attemptId) {
+        return Map.of();
+    }
+
+    /** The storage key of one answer the learner recorded for a review, by its position; empty when there is none. */
+    default Optional<String> recordingKey(UUID reviewSubmissionId, int index) { return Optional.empty(); }
 
     /** The mock exam skills the given grading jobs belong to, each once; jobs of other work are ignored. */
     List<Target> targetsOfJobs(List<UUID> jobIds);

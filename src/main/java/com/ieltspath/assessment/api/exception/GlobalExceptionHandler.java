@@ -219,7 +219,8 @@ public class GlobalExceptionHandler {
                 r.getRequestURI(), null, "CONTENT_UNAVAILABLE");
     }
 
-    @ExceptionHandler({RevisionConflictException.class, OptimisticLockException.class})
+    @ExceptionHandler({RevisionConflictException.class, OptimisticLockException.class,
+            org.springframework.orm.ObjectOptimisticLockingFailureException.class})
     public ResponseEntity<ErrorResponse> conflict(Exception e, HttpServletRequest r) {
         return build(HttpStatus.CONFLICT, "Bài thi đã được cập nhật bởi một yêu cầu khác. Vui lòng tải lại và thử lại.",
                 r.getRequestURI(), null);
@@ -293,6 +294,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> generic(Exception e, HttpServletRequest r) {
+        log.error("Unhandled exception: method={} path={}", r.getMethod(), r.getRequestURI(), e);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Hệ thống gặp lỗi nội bộ, vui lòng thử lại sau.",
                 r.getRequestURI(), null);
     }

@@ -131,7 +131,8 @@ class PlacementReportAssembler {
                 .map(AnswerSnapshot::answerSpec).map(spec -> spec.get("task"))
                 .map(String::valueOf).orElse(null);
         if (teacher != null) return new PlacementResult.Essay(task,teacher.band().doubleValue(),true,
-                new PlacementResult.Feedback(teacher.feedback(),teacherCriteria(teacher.criteria()),List.of()), "EXAMINER");
+                new PlacementResult.Feedback(teacher.feedback(),teacherCriteria(teacher.criteria()),List.of()), "EXAMINER",
+                teacher.marks());
         if (job == null || !job.hasContent()) return new PlacementResult.Essay(task, 0.0, false, null, null);
         // No band while the essay is being graded, and none either when grading completed without one: the result's
         // `partial` tells the two apart, and showing a default band would report a grade nobody gave.
@@ -163,18 +164,29 @@ class PlacementReportAssembler {
     PlacementResult.SpeakingFeedback examinerSpeaking(UUID attemptId) {
         return reviews(attemptId).stream().filter(r -> r.done() && "SPEAKING".equals(r.skill()))
                 .map(r -> new PlacementResult.SpeakingFeedback(r.feedback(),teacherCriteria(r.criteria()),
-                        r.band() == null ? null : "EXAMINER")).findFirst().orElse(null);
+                        r.band() == null ? null : "EXAMINER", r.marks())).findFirst().orElse(null);
     }
 
     private record TeacherReview(UUID itemId, String skill, boolean done, boolean pending, java.math.BigDecimal band,
-                                 String feedback, JsonNode criteria) {}
+                                 String feedback, JsonNode criteria, PlacementResult.ExaminerMarks marks) {}
 
     private List<TeacherReview> reviews(UUID attemptId) {
         List<TeacherReview> all = new ArrayList<>();
-        if (examinerReviews != null) examinerReviews.forAttempt(attemptId).forEach(r -> all.add(new TeacherReview(
-                r.itemId(),r.skill(),r.done(),!r.done(),r.band(),r.feedback(),r.criteria())));
-        if (mockReviews != null) mockReviews.reviews(attemptId).forEach(r -> all.add(new TeacherReview(
-                r.attemptItemId(),r.skill(),"COMPLETED".equals(r.jobStatus()),r.open(),r.band(),r.feedback(),read(r.criteria()))));
+        if (examinerReviews != null) {
+            var marks = examinerReviews.marksForAttempt(attemptId);
+            examinerReviews.forAttempt(attemptId).forEach(r -> {
+                var marked = marks.get(r.reviewId());
+                all.add(new TeacherReview(r.itemId(),r.skill(),r.done(),!r.done(),r.band(),r.feedback(),r.criteria(),
+                        marked == null ? null : new PlacementResult.ExaminerMarks(marked.essayText(), marked.annotations(),
+                                r.errorCodes(), marked.speakingDetail(), marked.questions())));
+            });
+        }
+        if (mockReviews != null) {
+            var marks = mockReviews.marksForAttempt(attemptId);
+            mockReviews.reviews(attemptId).forEach(r -> all.add(new TeacherReview(
+                    r.attemptItemId(),r.skill(),"COMPLETED".equals(r.jobStatus()),r.open(),r.band(),r.feedback(),read(r.criteria()),
+                    marks.get(r.reviewSubmissionId()))));
+        }
         return all;
     }
 

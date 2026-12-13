@@ -15,6 +15,7 @@ import com.ieltspath.assessment.domain.repository.AssessmentAttemptRepository;
 import com.ieltspath.assessment.domain.repository.AttemptItemKnowledgePointRepository;
 import com.ieltspath.assessment.domain.repository.AttemptItemRepository;
 import com.ieltspath.assessment.domain.repository.AttemptSectionRepository;
+import com.ieltspath.assessment.domain.vo.AttemptStatus;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.AttemptScope;
 import com.ieltspath.assessment.domain.vo.Skill;
@@ -88,6 +89,11 @@ public class AttemptCreator {
         }
         if (type == AttemptType.PLACEMENT) {
             placementLock.lockStartsOf(command.userId());
+            // Opening the test again (a reload, a second tab, a double click) continues the unfinished attempt instead of
+            // taking another of the limited starts.
+            var unfinished = attempts.findNewestFirst(command.userId(), command.packageVersionId(), AttemptType.PLACEMENT)
+                    .stream().filter(existing -> existing.getStatus() == AttemptStatus.IN_PROGRESS).findFirst();
+            if (unfinished.isPresent()) return AssessmentAttemptResult.from(unfinished.get());
             long count = attempts.countPlacementAttemptsSince(command.userId(), Instant.now().minusSeconds(86400));
             if (count >= placementLimit) throw new com.ieltspath.assessment.domain.exception.PlacementLimitReachedException();
         }

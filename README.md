@@ -114,7 +114,7 @@ start and eligibility flow. Existing attempt reads and progress retain their own
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/assessments/attempts` | Create an attempt from a Content package version. An unfinished topic test, or an unfinished practice run of the same parts and mode whose time has not run out, is returned instead |
+| `POST` | `/api/assessments/attempts` | Create an attempt from a Content package version. An unfinished topic test, placement test (same package version, without taking another slot of the 24-hour limit), or practice run of the same parts and mode whose time has not run out, is returned instead |
 | `GET` | `/api/assessments/attempts/placement/current` | Caller's newest `PLACEMENT` attempt in any status; `204` (no body) when they never started one |
 | `GET` | `/api/assessments/attempts/{id}` | Read an owned attempt |
 | `GET` | `/api/assessments/attempts/{id}/structure` | Read the owned attempt structure. A submitted practice run that no longer holds every question of its parts answers `422 ATTEMPT_NOT_REBUILDABLE` |
@@ -126,7 +126,7 @@ start and eligibility flow. Existing attempt reads and progress retain their own
 | `POST` | `/api/assessments/attempts/{id}/expire` | Expire an attempt |
 | `GET` | `/api/assessments/attempts/{id}/result` | Learner view of the latest COMPLETED version: `score`, `maxScore`, `percent`, per-item `correct`; `solutions[]` only when `percent ≥ 70` |
 | `GET` | `/api/assessments/attempts/{id}/placement-result` | Owned completed `PLACEMENT` attempt: `overallBand`, `completedAt`, `skills[]` of `{skill, band}` and the report `sections[]` in test order: `{skill, title, questions[], essays[]}`. Listening/Reading questions carry `{number, prompt, learnerAnswer, correctAnswer, correct, explanation}`; Writing essays `{task, band, submitted, feedback}` where `feedback` is the LLM's `{summary, criteria[{code, band, comment}], focus[]}` or null |
-| `POST` | `/api/assessments/submissions` | Create a Writing or Speaking submission |
+| `POST` | `/api/assessments/submissions` | Create a Writing or Speaking submission. Placement takes it only while the attempt is in progress; placement and mock require the item's section skill. Recordings are uploaded first as WAV (`/api/assessments/speaking-recordings`) |
 | `POST` | `/api/assessments/grading-jobs` | Create local grading job state |
 | `GET` | `/api/assessments/grading-jobs/{id}` | Read an owned grading job |
 | `POST` | `/api/assessments/video-practice` | Create a video practice attempt |

@@ -50,6 +50,35 @@ public class JdbcTestExaminerReviewStore implements TestExaminerReviewStore {
                 reviewId,attemptId,itemId,skill);
     }
     @Override public List<Review> forAttempt(UUID attemptId) { return jdbc.query(REVIEWS + " WHERE t.attempt_id=?", row(),attemptId); }
+    @Override public java.util.Map<UUID, Marks> marksForAttempt(UUID attemptId) {
+        java.util.Map<UUID, Marks> marks = new java.util.HashMap<>();
+        jdbc.query("""
+                SELECT h.id,h.essay_text,h.annotations::text AS annotations,h.speaking_detail::text AS speaking_detail,
+                    h.recordings::text AS recordings
+                FROM test_examiner_reviews t JOIN human_review_submissions h ON h.id=t.review_submission_id
+                JOIN grading_jobs j ON j.human_review_submission_id=h.id
+                WHERE t.attempt_id=? AND j.status='COMPLETED'
+                """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> marks.put(rs.getObject("id",UUID.class),
+                new Marks(rs.getString("essay_text"), readJson(rs.getString("annotations")),
+                        readJson(rs.getString("speaking_detail")), questions(readJson(rs.getString("recordings"))))), attemptId);
+        return marks;
+    }
+    @Override public Optional<String> recordingKey(UUID reviewId, int index) {
+        if (index < 0) return Optional.empty();
+        return jdbc.query("SELECT h.recordings->(?::int)->>'objectKey' AS object_key FROM human_review_submissions h WHERE h.id=?",
+                (r,n) -> r.getString("object_key"), index, reviewId).stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+    /** Only the question of each recording: the storage keys stay on the server. */
+    private static List<String> questions(JsonNode recordings) {
+        if (recordings == null || !recordings.isArray()) return List.of();
+        List<String> questions = new java.util.ArrayList<>();
+        recordings.forEach(recording -> questions.add(recording.path("question").asText("")));
+        return questions;
+    }
+    private JsonNode readJson(String raw) {
+        if (raw == null) return null;
+        try { return json.readTree(raw); } catch (Exception unreadable) { return null; }
+    }
     @Override public Optional<Review> find(UUID reviewId) {
         return jdbc.query(REVIEWS + " WHERE t.review_submission_id=?",row(),reviewId).stream().findFirst();
     }

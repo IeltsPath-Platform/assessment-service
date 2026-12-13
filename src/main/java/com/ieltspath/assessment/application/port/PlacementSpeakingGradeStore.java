@@ -22,5 +22,11 @@ public interface PlacementSpeakingGradeStore {
     void enqueue(SpeakingGradingRequestedV1 event, Instant deadline);
     boolean complete(SpeakingGradingCompletedV1 event);
     Optional<Grade> find(UUID attemptId);
-    List<UUID> failExpired(Instant now, int limit);
+    /** Attempts whose Speaking grade is still pending past its deadline, oldest deadline first. Takes no lock. */
+    List<UUID> expiredPending(Instant now, int limit);
+    /**
+     * Marks one overdue pending grade as timed out, unless another instance holds or has already settled it.
+     * @return true when this call made the change, so the caller should let grading finalize
+     */
+    boolean failExpired(UUID attemptId, Instant now);
 }

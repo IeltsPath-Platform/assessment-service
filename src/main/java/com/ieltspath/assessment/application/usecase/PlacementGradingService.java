@@ -202,7 +202,10 @@ public class PlacementGradingService {
         }
         Set<UUID> sentEssays = states.stream().filter(GateEssayJobStore.JobState::hasContent).map(GateEssayJobStore.JobState::attemptItemId)
                 .collect(Collectors.toSet());
-        finish(attempt, attemptItems.findByAttemptId(attemptId), bands, sentEssays, speakingGrade, previous, humanSkills);
+        // The same rule as the learner's report: any review not yet done keeps the result waiting for an examiner.
+        boolean awaitingExaminer = reviews.stream().anyMatch(review -> !review.done());
+        finish(attempt, attemptItems.findByAttemptId(attemptId), bands, sentEssays, speakingGrade, previous, humanSkills,
+                awaitingExaminer);
         return true;
     }
 
@@ -212,12 +215,12 @@ public class PlacementGradingService {
      */
     private void finish(AssessmentAttempt attempt, List<AttemptItem> items, Map<UUID, BigDecimal> essayBands,
                         Set<UUID> sentEssays, PlacementSpeakingGradeStore.Grade speakingGrade) {
-        finish(attempt,items,essayBands,sentEssays,speakingGrade,null,Set.of());
+        finish(attempt,items,essayBands,sentEssays,speakingGrade,null,Set.of(),false);
     }
 
     private void finish(AssessmentAttempt attempt, List<AttemptItem> items, Map<UUID, BigDecimal> essayBands,
                         Set<UUID> sentEssays, PlacementSpeakingGradeStore.Grade speakingGrade,
-                        AssessmentResult previous, Set<Skill> humanSkills) {
+                        AssessmentResult previous, Set<Skill> humanSkills, boolean awaitingExaminer) {
         Map<UUID, Skill> skillBySection = sections.findByAttemptId(attempt.getId()).stream()
                 .collect(Collectors.toMap(AttemptSection::id, this::skillOf));
         Map<UUID, AttemptResponse> responseByItem = responses.findByAttemptItemIds(
@@ -288,8 +291,8 @@ public class PlacementGradingService {
                 entry.getKey(), null, entry.getValue(), humanSkills.contains(entry.getKey()) ? GradingSource.HUMAN : sourceOf(entry.getKey(), essayBands, speakingGrade),
                 null)).toList());
         itemResults.saveAll(graded);
-        if (previous == null) completer.complete(attempt, draft, items, graded);
-        else completer.complete(attempt, draft, items, graded, Set.of(), previous.completedAt());
+        completer.complete(attempt, draft, items, graded, Set.of(), previous == null ? null : previous.completedAt(),
+                awaitingExaminer);
     }
 
     /**

@@ -12,8 +12,11 @@ import java.util.UUID;
  * legacy human jobs use {@code gate-essay:{attemptItemId}:human}. New fallback reviews use {@link TestExaminerReviewStore}.
  */
 public interface GateEssayJobStore {
-    /** The newest SUBMITTED text submission of each attempt item that has one. */
+    /** The newest SUBMITTED text submission of each attempt item that has one; blank (whitespace-only) text is left out. */
     Map<UUID, UUID> submittedEssays(Collection<UUID> attemptItemIds);
+
+    /** Attempt items the learner handed an essay in for, blank or not. */
+    java.util.Set<UUID> itemsWithEssayHandIn(Collection<UUID> attemptItemIds);
 
     /** Queues free AI jobs for the submitted items unless their idempotency keys already exist. */
     void enqueueAi(Map<UUID, UUID> submissionByAttemptItem, UUID userId);

@@ -1,5 +1,6 @@
 package com.ieltspath.assessment.application.usecase;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.command.CreateLearnerSubmissionCommand;
 import com.ieltspath.assessment.config.SpeakingRecordingProperties;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
@@ -21,7 +22,9 @@ import com.ieltspath.assessment.domain.repository.LearnerSubmissionRepository;
 import com.ieltspath.assessment.domain.vo.Skill;
 import com.ieltspath.commonstorage.ObjectStorage;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,9 +40,9 @@ class CreateLearnerSubmissionUseCaseTest {
     private final AttemptSectionRepository sections = mock(AttemptSectionRepository.class);
     private final AssessmentAttemptRepository attempts = mock(AssessmentAttemptRepository.class);
     private final MockExamProgress mockProgress = mock(MockExamProgress.class);
-    private final CreateLearnerSubmissionUseCase useCase = new CreateLearnerSubmissionUseCase(
-            submissions, items, sections, attempts, storage,
-            new SpeakingRecordingProperties("speaking-recordings", 90, 900), mockProgress);
+    private final CreateLearnerSubmissionUseCase useCase = new CreateLearnerSubmissionUseCase(storage,
+            new SpeakingRecordingProperties("speaking-recordings", 90, 900),
+            new LearnerSubmissionRecorder(submissions, items, sections, attempts, mockProgress, new ObjectMapper()));
 
     @Test
     void rejectsLocalFakeAndAnotherUsersObjectReference() {
@@ -143,8 +146,87 @@ class CreateLearnerSubmissionUseCaseTest {
         verify(submissions, never()).save(any());
     }
 
+    @Test
+    void aPlacementTakesNoSubmissionOnceItIsNoLongerInProgress() {
+        for (var status : List.of(AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED, AttemptStatus.CANCELLED)) {
+            var item = attemptItem(AttemptType.PLACEMENT, status, "WRITING", false);
+            assertThrows(InvalidAssessmentStateException.class, () -> useCase.execute(essay(item)));
+        }
+        verify(submissions, never()).save(any());
+    }
+
+    @Test
+    void aRepeatOfAPlacementSubmissionIsStillAnsweredAfterTheAttemptWasHandedIn() {
+        var item = attemptItem(AttemptType.PLACEMENT, AttemptStatus.SUBMITTED, "WRITING", false);
+        var taken = new LearnerSubmission(UUID.randomUUID(), userId, item, "{}", Skill.WRITING, "essay", null,
+                SubmissionStatus.SUBMITTED, "essay-key", Instant.now());
+        when(submissions.findByUserIdAndSubmissionKey(userId, "essay-key")).thenReturn(Optional.of(taken));
+
+        assertEquals(taken.id(), useCase.execute(essay(item)).id());
+        verify(submissions, never()).save(any());
+    }
+
+    @Test
+    void aPlacementOrMockSubmissionMustMatchTheSkillOfTheItemsSection() {
+        for (var type : List.of(AttemptType.PLACEMENT, AttemptType.MOCK)) {
+            var speakingItem = attemptItem(type, AttemptStatus.IN_PROGRESS, "SPEAKING", false);
+            var ex = assertThrows(InvalidAssessmentStateException.class, () -> useCase.execute(essay(speakingItem)));
+            assertTrue(ex.getMessage().contains("kỹ năng"));
+        }
+        verify(submissions, never()).save(any());
+    }
+
+    @Test
+    void aSpeakingRecordingCannotBeFiledUnderAWritingItem() {
+        var item = attemptItem(AttemptType.PLACEMENT, AttemptStatus.IN_PROGRESS, "WRITING", false);
+        String key = keyFor(userId);
+        when(storage.exists("speaking-recordings", key)).thenReturn(true);
+
+        assertThrows(InvalidAssessmentStateException.class, () -> useCase.execute(new CreateLearnerSubmissionCommand(
+                userId, item, "{}", Skill.SPEAKING, null, key, "recording-key")));
+        verify(submissions, never()).save(any());
+    }
+
+    @Test
+    void aSectionWithoutAFrozenSkillTakesNoPlacementSubmission() {
+        var item = attemptItem(AttemptType.PLACEMENT, AttemptStatus.IN_PROGRESS, "{}", false);
+        assertThrows(InvalidAssessmentStateException.class, () -> useCase.execute(essay(item)));
+        verify(submissions, never()).save(any());
+    }
+
+    @Test
+    void anotherKindOfAttemptKeepsItsOwnRules() {
+        var item = attemptItem(AttemptType.TOPIC_GATE, AttemptStatus.SUBMITTED, "READING", false);
+        when(submissions.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        assertEquals(item, useCase.execute(essay(item)).attemptItemId());
+    }
+
+    @Test
+    void theRecordingIsCheckedInStorageBeforeAnyDatabaseWork() {
+        String key = keyFor(userId);
+        when(storage.exists("speaking-recordings", key)).thenReturn(false);
+
+        assertThrows(InvalidAssessmentStateException.class, () -> useCase.execute(command(key)));
+        verifyNoInteractions(submissions, items, sections, attempts);
+    }
+
+    @Test
+    void theStorageCheckNeverRunsInsideATransaction() throws Exception {
+        assertNull(CreateLearnerSubmissionUseCase.class.getAnnotation(Transactional.class));
+        assertNull(CreateLearnerSubmissionUseCase.class
+                .getMethod("execute", CreateLearnerSubmissionCommand.class).getAnnotation(Transactional.class));
+        assertNotNull(LearnerSubmissionRecorder.class
+                .getMethod("record", CreateLearnerSubmissionCommand.class).getAnnotation(Transactional.class));
+    }
+
     /** An attempt of the given kind with one item; {@code skillEnded} says whether its section is already completed. */
     private UUID mockExamItem(AttemptType type, AttemptStatus status, boolean skillEnded) {
+        return attemptItem(type, status, "WRITING", skillEnded);
+    }
+
+    /** {@code skill} is the skill frozen in the section, or a whole snapshot when it starts with a brace. */
+    private UUID attemptItem(AttemptType type, AttemptStatus status, String skill, boolean skillEnded) {
         UUID attemptId = UUID.randomUUID();
         UUID sectionId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
@@ -154,7 +236,7 @@ class CreateLearnerSubmissionUseCaseTest {
                 AttemptScope.FULL, null, null);
         when(items.findById(itemId)).thenReturn(Optional.of(
                 new AttemptItem(itemId, sectionId, UUID.randomUUID(), 1, "{}", null, "[]")));
-        var section = new AttemptSection(sectionId, attemptId, UUID.randomUUID(), 1, "{\"skill\":\"WRITING\"}", now,
+        var section = new AttemptSection(sectionId, attemptId, UUID.randomUUID(), 1, skill.startsWith("{") ? skill : "{\"skill\":\"" + skill + "\"}", now,
                 skillEnded ? now : null);
         when(sections.findById(sectionId)).thenReturn(Optional.of(section));
         when(attempts.findByIdAndUserId(attemptId, userId)).thenReturn(Optional.of(attempt));

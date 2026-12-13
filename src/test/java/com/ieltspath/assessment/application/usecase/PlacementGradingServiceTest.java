@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,7 +77,7 @@ class PlacementGradingServiceTest {
         assertThat(savedSkillBands()).containsOnlyKeys(Skill.LISTENING, Skill.READING, Skill.WRITING);
         assertThat(gradedItems()).extracting(ItemResult::correct).containsExactly(true, false, false, null);
         verify(jobs, never()).enqueueAi(any(), any());
-        verify(completer).complete(eq(attempt), any(), eq(items), anyList());
+        verify(completer).complete(eq(attempt), any(), eq(items), anyList(), eq(Set.of()), isNull(), eq(false));
     }
 
     @Test

@@ -32,6 +32,11 @@ public class AttemptGradingRouter {
         return placement.getObject().handles(attemptId) || mock.getObject().handles(attemptId);
     }
 
+    /** True for a placement test: the learner hears once, when its result has every skill, not per finished review. */
+    public boolean isPlacement(UUID attemptId) {
+        return placement.getObject().handles(attemptId);
+    }
+
     /** @return true when this call completed the result. */
     @Transactional
     public boolean completeIfGraded(UUID attemptId) {

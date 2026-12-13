@@ -107,6 +107,54 @@ class StartAssessmentAttemptUseCaseTest {
     }
 
     @Test
+    void anUnfinishedPlacementTestIsContinuedWithoutTakingAnotherStartOfTheLimit() {
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("PLACEMENT_TEST", null,
+                PlacementPool.BAND_0_3)));
+        var submitted = placementRun();
+        submitted.submit(java.time.Instant.now());
+        var open = placementRun();
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.PLACEMENT)).thenReturn(List.of(open, submitted));
+
+        var resumed = useCase().execute(command());
+
+        assertEquals(open.getId(), resumed.id());
+        verify(attempts, never()).save(any());
+        verify(attempts, never()).countPlacementAttemptsSince(any(), any());
+        verifyNoInteractions(sections, items);
+    }
+
+    @Test
+    void aPlacementTestWhoseLastAttemptWasHandedInStartsANewOneWithinTheLimit() {
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("PLACEMENT_TEST", null,
+                PlacementPool.BAND_0_3)));
+        var submitted = placementRun();
+        submitted.submit(java.time.Instant.now());
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.PLACEMENT)).thenReturn(List.of(submitted));
+
+        var started = useCase().execute(command());
+
+        assertNotEquals(submitted.getId(), started.id());
+        verify(attempts).save(any());
+    }
+
+    @Test
+    void anUnfinishedPlacementTestIsContinuedEvenWhenTheLimitIsReached() {
+        when(content.findPackageVersion(versionId)).thenReturn(Optional.of(version("PLACEMENT_TEST", null,
+                PlacementPool.BAND_0_3)));
+        var open = placementRun();
+        when(attempts.findNewestFirst(userId, versionId, AttemptType.PLACEMENT)).thenReturn(List.of(open));
+
+        assertEquals(open.getId(), useCase().execute(command()).id());
+        verify(attempts, never()).save(any());
+    }
+
+    private AssessmentAttempt placementRun() {
+        return AssessmentAttempt.start(userId, versionId, UUID.randomUUID(), AttemptType.PLACEMENT,
+                AttemptMode.STANDARD, AttemptChannel.WEB, null, com.ieltspath.assessment.domain.vo.AttemptScope.FULL, null,
+                PlacementPool.BAND_0_3);
+    }
+
+    @Test
     void openingTheSamePracticeTestAgainContinuesTheUnfinishedRun() {
         PackageVersion practice = version("PRACTICE_TEST", "Paragraph A.");
         when(content.findPackageVersion(versionId)).thenReturn(Optional.of(practice));

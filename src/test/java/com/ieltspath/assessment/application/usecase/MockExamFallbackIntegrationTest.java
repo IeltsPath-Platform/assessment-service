@@ -26,6 +26,7 @@ class MockExamFallbackIntegrationTest extends ExaminerIntegrationSupport {
     @Autowired AssessmentAttemptRepository attempts;
     @MockitoBean AccessHumanGradingCreditClient credits;
     @MockitoBean AccessLearnerEntitlementClient entitlement;
+    @MockitoBean com.ieltspath.commonstorage.ObjectStorage storage;
 
     @Test void recoverableEssayKeepsFeeAndSlotAndTeacherUpdatesTheResultWithoutAnotherLearningEvent() throws Exception {
         UUID attempt=exam(true,null);
@@ -68,6 +69,28 @@ class MockExamFallbackIntegrationTest extends ExaminerIntegrationSupport {
         assertEquals(4,last.path("speakingFeedback").path("criteria").size());
         assertFalse(last.path("partial").asBoolean());
         assertEquals(1,eventCount(attempt));
+        // The owner gets the recorded questions and can hear the answer again; another learner gets nothing.
+        assertEquals(1,last.path("speakingFeedback").path("examiner").path("questions").size());
+        org.mockito.Mockito.when(storage.exists(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        org.mockito.Mockito.when(storage.signedDownloadUrl(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(java.time.Duration.class))).thenReturn("https://signed.example/mine");
+        // The submission history lists the owner's mock exam and nobody else's.
+        String history="/api/assessments/attempts/mock/history";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(history)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(learner.toString()).roles("CUSTOMER")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(1))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].attemptId").value(attempt.toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].graded").value(true));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(history)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(UUID.randomUUID().toString()).roles("CUSTOMER")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(0));
+        String url="/api/assessments/attempts/{id}/mock-result/recordings/{index}/url";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(url,attempt,0)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(learner.toString()).roles("CUSTOMER")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(url,attempt,0)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(UUID.randomUUID().toString()).roles("CUSTOMER")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
     }
 
     @ParameterizedTest @ValueSource(booleans={false,true})

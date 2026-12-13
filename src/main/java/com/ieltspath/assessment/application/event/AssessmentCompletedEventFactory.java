@@ -36,6 +36,18 @@ public class AssessmentCompletedEventFactory {
                                         AssessmentResult result, List<AttemptItem> items, List<ItemResult> itemResults,
                                         List<AttemptItemKnowledgePoint> snapshot, List<ItemResultKnowledgeJudgment> judgments,
                                         List<ErrorAnalysisItem> errors, Set<UUID> pendingItems) {
+        return create(eventId, occurredAt, attempt, result, items, itemResults, snapshot, judgments, errors, pendingItems,
+                false);
+    }
+
+    /**
+     * @param awaitingExaminer only for a placement test: an examiner still grades one of its skills, so the version is
+     *                         partial and a later one completes it
+     */
+    public AssessmentCompletedV2 create(UUID eventId, Instant occurredAt, AssessmentAttempt attempt,
+                                        AssessmentResult result, List<AttemptItem> items, List<ItemResult> itemResults,
+                                        List<AttemptItemKnowledgePoint> snapshot, List<ItemResultKnowledgeJudgment> judgments,
+                                        List<ErrorAnalysisItem> errors, Set<UUID> pendingItems, boolean awaitingExaminer) {
         Map<UUID, ItemResult> resultByItem = itemResults.stream()
                 .collect(Collectors.toMap(ItemResult::attemptItemId, value -> value));
         Map<UUID, List<AttemptItemKnowledgePoint>> snapshotByItem = snapshot.stream()
@@ -82,8 +94,10 @@ public class AssessmentCompletedEventFactory {
                 attempt.getAttemptType().name(), result.status(), result.completedAt(), decimal(result.overallBand()),
                 List.copyOf(eventItems),
                 (attempt.getAttemptType() == AttemptType.MOCK ? result.refundable()
+                        : attempt.getAttemptType() == AttemptType.PLACEMENT ? awaitingExaminer
                         : result.partial() && Set.of(AttemptType.TOPIC_GATE, AttemptType.OFFICIAL_PRACTICE)
-                        .contains(attempt.getAttemptType())) ? Boolean.TRUE : null));
+                        .contains(attempt.getAttemptType())) ? Boolean.TRUE : null,
+                attempt.getSubmittedAt()));
     }
 
     public String toJson(AssessmentCompletedV2 event) {

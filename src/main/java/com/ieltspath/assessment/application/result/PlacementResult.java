@@ -1,5 +1,6 @@
 package com.ieltspath.assessment.application.result;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.ieltspath.assessment.domain.vo.Skill;
 
 import java.time.Instant;
@@ -60,13 +61,28 @@ public record PlacementResult(UUID attemptId, Double overallBand, Instant comple
      * {@code band} is null while the essay is being graded and when grading completed without a band; {@code feedback}
      * is null then, when the essay was graded without comments, or when no essay was sent.
      */
-    public record Essay(String task, Double band, boolean submitted, Feedback feedback, String gradedBy) {}
+    public record Essay(String task, Double band, boolean submitted, Feedback feedback, String gradedBy,
+                        ExaminerMarks examiner) {
+        public Essay(String task, Double band, boolean submitted, Feedback feedback, String gradedBy) {
+            this(task, band, submitted, feedback, gradedBy, null);
+        }
+    }
+
+    /**
+     * What an examiner marked beyond the bands, on a skill they graded: the essay with the marked pieces and the error
+     * codes, or the Speaking notes and summary. Null on a skill the AI graded.
+     */
+    public record ExaminerMarks(String essayText, JsonNode annotations, List<String> errorCodes, JsonNode speakingDetail,
+                                List<String> questions) {}
 
     public record Feedback(String summary, List<Criterion> criteria, List<String> focus) {}
 
     public record Criterion(String code, Double band, String comment) {}
 
-    public record SpeakingFeedback(String summary, List<Criterion> criteria, String gradedBy) {
+    public record SpeakingFeedback(String summary, List<Criterion> criteria, String gradedBy, ExaminerMarks examiner) {
         public SpeakingFeedback { criteria = criteria == null ? List.of() : List.copyOf(criteria); }
+        public SpeakingFeedback(String summary, List<Criterion> criteria, String gradedBy) {
+            this(summary, criteria, gradedBy, null);
+        }
     }
 }

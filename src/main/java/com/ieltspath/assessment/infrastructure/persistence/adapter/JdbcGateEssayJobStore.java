@@ -27,6 +27,7 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
 
     public JdbcGateEssayJobStore(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    /** Only essays with some text: a blank (whitespace-only) hand-in has nothing to grade and keeps its score of 0. */
     @Override
     public Map<UUID, UUID> submittedEssays(Collection<UUID> attemptItemIds) {
         if (attemptItemIds == null || attemptItemIds.isEmpty()) return Map.of();
@@ -34,7 +35,7 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
                 SELECT DISTINCT ON (attempt_item_id) attempt_item_id, id
                 FROM learner_submissions
                 WHERE attempt_item_id IN (:itemIds) AND status = 'SUBMITTED' AND skill = 'WRITING'
-                  AND text_payload IS NOT NULL
+                  AND text_payload ~ '\\S'
                 ORDER BY attempt_item_id, submitted_at DESC, id DESC
                 """;
         List<Map.Entry<UUID, UUID>> rows = jdbc.query(sql, new MapSqlParameterSource("itemIds", attemptItemIds),
@@ -43,6 +44,17 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
         Map<UUID, UUID> found = new LinkedHashMap<>();
         rows.forEach(row -> found.put(row.getKey(), row.getValue()));
         return Map.copyOf(found);
+    }
+
+    @Override
+    public java.util.Set<UUID> itemsWithEssayHandIn(Collection<UUID> attemptItemIds) {
+        if (attemptItemIds == null || attemptItemIds.isEmpty()) return java.util.Set.of();
+        return java.util.Set.copyOf(jdbc.query("""
+                SELECT DISTINCT attempt_item_id FROM learner_submissions
+                WHERE attempt_item_id IN (:itemIds) AND status = 'SUBMITTED' AND skill = 'WRITING'
+                  AND text_payload IS NOT NULL
+                """, new MapSqlParameterSource("itemIds", attemptItemIds),
+                (rs, rowNum) -> rs.getObject("attempt_item_id", UUID.class)));
     }
 
     @Override

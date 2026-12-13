@@ -228,7 +228,9 @@ public class HumanReviewService {
         completed
                 .ifPresent(done -> {
                     Instant now = Instant.now();
-                    completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
+                    if (!testResults.isPlacementReview(done.reviewSubmissionId())) {
+                        completedAnnouncer.announce(done.learnerId(), jobId, done.reviewSubmissionId(), done.skill(), now);
+                    }
                     if (testResults.onReviewFinished(done.reviewSubmissionId())) return;
                     // A mock exam's review changes the exam's result here; Learning has no essay of its own for it.
                     if (mockResults.onReviewFinished(done.reviewSubmissionId())) return;

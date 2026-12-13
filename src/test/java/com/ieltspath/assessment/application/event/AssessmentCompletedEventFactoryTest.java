@@ -90,5 +90,6 @@ class AssessmentCompletedEventFactoryTest {
         JsonNode payload = json.readTree(factory.toJson(event)).get("data").get("item_results").get(0);
         assertTrue(payload.get("duration_ms").isNull());
         assertTrue(payload.get("error_code").isNull());
+        assertEquals(attempt.getSubmittedAt(), event.data().submittedAt());
     }
 }
