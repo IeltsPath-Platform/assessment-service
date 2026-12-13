@@ -103,8 +103,10 @@ public final class AssessmentAttempt {
     }
 
     /**
-     * A submit at or after the deadline moves the attempt to EXPIRED before throwing, so the caller can persist the
-     * expiry rather than lose it with the failed submit.
+     * A practice test handed in late is still graded: saving is refused after the deadline, so what is stored was
+     * answered in time, and it counts as submitted at the deadline. For every other type, a submit at or after the
+     * deadline moves the attempt to EXPIRED before throwing, so the caller can persist the expiry rather than lose it
+     * with the failed submit.
      */
     public void submit(Instant now) {
         if (status == AttemptStatus.SUBMITTED) return;
@@ -114,12 +116,13 @@ public final class AssessmentAttempt {
         if (status != AttemptStatus.IN_PROGRESS) {
             throw new InvalidAssessmentStateException("Chỉ có thể nộp bài khi lượt làm bài đang diễn ra.");
         }
-        if (isPastDeadline(now)) {
+        boolean late = isPastDeadline(now);
+        if (late && attemptType != AttemptType.OFFICIAL_PRACTICE) {
             expire(now);
             throw new AttemptExpiredException();
         }
         status = AttemptStatus.SUBMITTED;
-        submittedAt = now;
+        submittedAt = late ? expiresAt : now;
         updatedAt = now;
     }
 

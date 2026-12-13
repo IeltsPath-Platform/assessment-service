@@ -21,7 +21,9 @@ class AssessmentAttemptTest {
     @Test void practiceTestDeadlineIsEnforcedAfterAShortGrace(){
         var late=AssessmentAttempt.start(UUID.randomUUID(),UUID.randomUUID(),AttemptType.OFFICIAL_PRACTICE,AttemptMode.TIMED,AttemptChannel.WEB,Instant.now().minusSeconds(120));
         assertTrue(late.isPastDeadline(Instant.now()));
-        assertThrows(AttemptExpiredException.class,()->late.submit(Instant.now())); assertEquals(AttemptStatus.EXPIRED,late.getStatus());
+        // Saving stopped at the deadline, so a late hand-in is still graded, as of the deadline.
+        late.submit(Instant.now());
+        assertEquals(AttemptStatus.SUBMITTED,late.getStatus()); assertEquals(late.getExpiresAt(),late.getSubmittedAt());
 
         var justOver=AssessmentAttempt.start(UUID.randomUUID(),UUID.randomUUID(),AttemptType.OFFICIAL_PRACTICE,AttemptMode.TIMED,AttemptChannel.WEB,Instant.now().minusSeconds(5));
         assertFalse(justOver.isPastDeadline(Instant.now()));

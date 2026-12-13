@@ -165,7 +165,7 @@ class ExaminerSelectionIntegrationTest extends ExaminerIntegrationSupport {
     }
 
     @Test
-    void humanGradingJobsAreCreatedWithAnExaminerAndAiJobsWithout() throws Exception {
+    void theLearnerEndpointCreatesNoExaminerJobAndAiJobsTakeNoExaminer() throws Exception {
         jdbc.update("DELETE FROM outbox_events WHERE event_type=?", REQUESTED);
         UUID submission = submissions.execute(new com.ieltspath.assessment.application.command.CreateLearnerSubmissionCommand(
                 learner, null, "{}", com.ieltspath.assessment.domain.vo.Skill.WRITING, "A practice essay.", null,
@@ -179,10 +179,10 @@ class ExaminerSelectionIntegrationTest extends ExaminerIntegrationSupport {
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/assessments/grading-jobs").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(job(submission, "HUMAN", examiner)))
-                .andExpect(status().isCreated());
-        assertEquals(1, count("SELECT count(*) FROM grading_jobs WHERE submission_id=? AND requested_examiner_id=? AND requested_at IS NOT NULL", submission, examiner));
-        // The chosen examiner is told once; the refused requests above announced nothing.
-        assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE event_type=? AND payload->>'examinerId'=?", REQUESTED, examiner.toString()));
+                .andExpect(status().isBadRequest());
+        // Nothing reaches the examiner: no job and no notification.
+        assertEquals(0, count("SELECT count(*) FROM grading_jobs WHERE submission_id=?", submission));
+        assertEquals(0, count("SELECT count(*) FROM outbox_events WHERE event_type=?", REQUESTED));
     }
 
     @Test

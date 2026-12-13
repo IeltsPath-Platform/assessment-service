@@ -84,6 +84,18 @@ class SaveAttemptResponseUseCaseTest {
         verify(fixture.responses, org.mockito.Mockito.never()).save(any());
     }
 
+    @Test
+    void rejectsAnswerForAMockSkillThatHasNotOpened() {
+        Fixture fixture = new Fixture(AttemptType.MOCK, false);
+        when(fixture.sections.findById(any())).thenReturn(Optional.of(new com.ieltspath.assessment.domain.entity.AttemptSection(
+                UUID.randomUUID(), fixture.attemptId, UUID.randomUUID(), 2, "{}", null, null, null, 0)));
+
+        assertThrows(com.ieltspath.assessment.domain.exception.InvalidAssessmentStateException.class,
+                () -> fixture.useCase.execute(fixture.command()));
+
+        verify(fixture.responses, org.mockito.Mockito.never()).save(any());
+    }
+
     private final class Fixture {
         private final UUID userId = UUID.randomUUID();
         private final UUID attemptId = UUID.randomUUID();

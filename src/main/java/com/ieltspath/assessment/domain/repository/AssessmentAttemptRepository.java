@@ -11,6 +11,11 @@ public interface AssessmentAttemptRepository {
     AssessmentAttempt save(AssessmentAttempt attempt);
     Optional<AssessmentAttempt> findById(UUID id);
     Optional<AssessmentAttempt> findByIdAndUserId(UUID id, UUID userId);
+    /**
+     * Waits for any other writer of this attempt and holds it until the transaction ends. Read the attempt after this,
+     * so a save cannot slip in between the status check and the grading of a submit.
+     */
+    void lockForChange(UUID id);
     List<AssessmentAttempt> findByUserId(UUID userId);
     /** The learner's attempts of one package version and type, newest first, in any status. */
     List<AssessmentAttempt> findNewestFirst(UUID userId, UUID packageVersionId,

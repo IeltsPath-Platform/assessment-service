@@ -11,6 +11,10 @@ import java.time.Instant;
 @Repository
 public interface AssessmentAttemptJpaRepository extends JpaRepository<AssessmentAttemptJpaEntity, UUID> {
     Optional<AssessmentAttemptJpaEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    @org.springframework.data.jpa.repository.Query(value = "select id from assessment_attempts where id = :id for update",
+            nativeQuery = true)
+    Optional<UUID> lockForChange(@org.springframework.data.repository.query.Param("id") UUID id);
     List<AssessmentAttemptJpaEntity> findByUserIdOrderByCreatedAtDesc(UUID userId);
     List<AssessmentAttemptJpaEntity> findByUserIdAndPackageVersionIdAndAttemptTypeOrderByCreatedAtDesc(
             UUID userId, UUID packageVersionId, com.ieltspath.assessment.domain.vo.AttemptType attemptType);
