@@ -1,5 +1,7 @@
 package com.ieltspath.assessment.application.usecase;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ieltspath.assessment.application.command.CompleteHumanReviewCommand;
 import com.ieltspath.assessment.application.service.HumanReviewService;
@@ -24,6 +26,7 @@ class MockExamFallbackIntegrationTest extends ExaminerIntegrationSupport {
     @Autowired MockExamAiGrading grading;
     @Autowired HumanReviewService reviews;
     @Autowired AssessmentAttemptRepository attempts;
+    @Autowired PlatformTransactionManager transactions;
     @MockitoBean AccessHumanGradingCreditClient credits;
     @MockitoBean AccessLearnerEntitlementClient entitlement;
     @MockitoBean com.ieltspath.commonstorage.ObjectStorage storage;
@@ -145,6 +148,17 @@ class MockExamFallbackIntegrationTest extends ExaminerIntegrationSupport {
                         .contentType("application/json").content("{\"skill\":\"WRITING\"}"))
                 .andExpect(status().isConflict());
         verifyNoInteractions(credits);
+    }
+
+    @Test void essayLeftAsSavedDraftIsSentForAiGrading() {
+        UUID attempt=UUID.randomUUID();
+        jdbc.update("INSERT INTO assessment_attempts(id,user_id,package_version_id,attempt_type,mode,channel,status,started_at,submitted_at) VALUES(?,?,?,'MOCK','TIMED','WEB','SUBMITTED',now(),now())",attempt,learner,UUID.randomUUID());
+        UUID essay=item(section(attempt,"WRITING",3),1,"TASK_2");
+        jdbc.update("INSERT INTO attempt_responses(id,attempt_item_id,response_payload) VALUES(?,?,CAST(? AS jsonb))",UUID.randomUUID(),essay,"{\"answer\":\"A draft essay about transport.\"}");
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> grading.onSubmit(attempts.findById(attempt).orElseThrow()));
+
+        assertEquals(1,count("SELECT count(*) FROM learner_submissions s JOIN grading_jobs j ON j.submission_id=s.id WHERE s.attempt_item_id=? AND j.grading_mode='AI'",essay));
     }
 
     private UUID exam(boolean writingFailed,String speakingFailure) {
