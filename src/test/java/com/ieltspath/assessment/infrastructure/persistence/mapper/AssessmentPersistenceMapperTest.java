@@ -29,6 +29,17 @@ class AssessmentPersistenceMapperTest {
     }
 
     @Test
+    void keepsThePackageTitleOfAnAttempt() {
+        var attempt = com.ieltspath.assessment.domain.aggregate.AssessmentAttempt.start(UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), com.ieltspath.assessment.domain.vo.AttemptType.MOCK,
+                com.ieltspath.assessment.domain.vo.AttemptMode.STANDARD,
+                com.ieltspath.assessment.domain.vo.AttemptChannel.WEB, null,
+                com.ieltspath.assessment.domain.vo.AttemptScope.FULL, null, null, "IELTS Mock Test 3");
+
+        assertEquals("IELTS Mock Test 3", mapper.toDomain(mapper.toEntity(attempt)).getPackageTitle());
+    }
+
+    @Test
     void mapsAttemptItemKnowledgePointSnapshot() {
         AttemptItemKnowledgePoint domain = new AttemptItemKnowledgePoint(UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal("0.75"));

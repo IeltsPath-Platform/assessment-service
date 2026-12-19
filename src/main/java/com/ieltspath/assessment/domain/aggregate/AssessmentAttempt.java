@@ -31,6 +31,8 @@ public final class AssessmentAttempt {
     private final AttemptScope scope;
     private final Skill skill;
     private final PlacementPool placementPool;
+    // The package's title when the attempt started; null for attempts started before it was kept.
+    private final String packageTitle;
 
     public AssessmentAttempt(UUID id, UUID userId, UUID packageVersionId, AttemptType attemptType,
                              AttemptMode mode, AttemptChannel channel, AttemptStatus status,
@@ -62,6 +64,15 @@ public final class AssessmentAttempt {
                              Instant startedAt, Instant submittedAt, Instant expiresAt, long rowVersion,
                              Instant createdAt, Instant updatedAt, UUID learningGoalId, UUID packageId,
                              AttemptScope scope, Skill skill, PlacementPool placementPool) {
+        this(id, userId, packageVersionId, attemptType, mode, channel, status, startedAt, submittedAt, expiresAt,
+                rowVersion, createdAt, updatedAt, learningGoalId, packageId, scope, skill, placementPool, null);
+    }
+
+    public AssessmentAttempt(UUID id, UUID userId, UUID packageVersionId, AttemptType attemptType,
+                             AttemptMode mode, AttemptChannel channel, AttemptStatus status,
+                             Instant startedAt, Instant submittedAt, Instant expiresAt, long rowVersion,
+                             Instant createdAt, Instant updatedAt, UUID learningGoalId, UUID packageId,
+                             AttemptScope scope, Skill skill, PlacementPool placementPool, String packageTitle) {
         this.id = id;
         this.userId = userId;
         this.packageVersionId = packageVersionId;
@@ -80,6 +91,7 @@ public final class AssessmentAttempt {
         this.scope = scope == null ? AttemptScope.FULL : scope;
         this.skill = skill;
         this.placementPool = placementPool;
+        this.packageTitle = packageTitle;
     }
 
     public static AssessmentAttempt start(UUID userId, UUID packageVersionId, AttemptType type,
@@ -96,10 +108,18 @@ public final class AssessmentAttempt {
     public static AssessmentAttempt start(UUID userId, UUID packageVersionId, UUID packageId, AttemptType type,
                                           AttemptMode mode, AttemptChannel channel, Instant expiresAt,
                                           AttemptScope scope, Skill skill, PlacementPool placementPool) {
+        return start(userId, packageVersionId, packageId, type, mode, channel, expiresAt, scope, skill, placementPool,
+                null);
+    }
+
+    public static AssessmentAttempt start(UUID userId, UUID packageVersionId, UUID packageId, AttemptType type,
+                                          AttemptMode mode, AttemptChannel channel, Instant expiresAt,
+                                          AttemptScope scope, Skill skill, PlacementPool placementPool,
+                                          String packageTitle) {
         Instant now = Instant.now();
         return new AssessmentAttempt(UUID.randomUUID(), userId, packageVersionId, type, mode, channel,
                 AttemptStatus.IN_PROGRESS, now, null, expiresAt, 0, now, now, null, packageId, scope, skill,
-                type == AttemptType.PLACEMENT ? placementPool : null);
+                type == AttemptType.PLACEMENT ? placementPool : null, packageTitle);
     }
 
     /**
@@ -172,4 +192,5 @@ public final class AssessmentAttempt {
     public AttemptScope getScope() { return scope; }
     public Skill getSkill() { return skill; }
     public PlacementPool getPlacementPool() { return placementPool; }
+    public String getPackageTitle() { return packageTitle; }
 }

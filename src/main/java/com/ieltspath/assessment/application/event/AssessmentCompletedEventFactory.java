@@ -97,7 +97,7 @@ public class AssessmentCompletedEventFactory {
                         : attempt.getAttemptType() == AttemptType.PLACEMENT ? awaitingExaminer
                         : result.partial() && Set.of(AttemptType.TOPIC_GATE, AttemptType.OFFICIAL_PRACTICE)
                         .contains(attempt.getAttemptType())) ? Boolean.TRUE : null,
-                attempt.getSubmittedAt()));
+                attempt.getSubmittedAt(), attempt.getPackageTitle()));
     }
 
     public String toJson(AssessmentCompletedV2 event) {

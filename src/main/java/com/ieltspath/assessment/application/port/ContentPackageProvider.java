@@ -18,17 +18,22 @@ public interface ContentPackageProvider {
      */
     Optional<PackageVersion> findPackageVersion(UUID packageVersionId);
 
+    /** {@code title} is the package's own title, kept on the attempt so its result can name the test. */
     record PackageVersion(UUID packageVersionId, UUID packageId, String packageType, List<Section> sections,
-                          PlacementPool placementPool, String requiredFeatureKey) {
+                          PlacementPool placementPool, String requiredFeatureKey, String title) {
+        public PackageVersion(UUID packageVersionId, UUID packageId, String packageType, List<Section> sections,
+                              PlacementPool placementPool, String requiredFeatureKey) {
+            this(packageVersionId, packageId, packageType, sections, placementPool, requiredFeatureKey, null);
+        }
         public PackageVersion(UUID packageVersionId, UUID packageId, String packageType, List<Section> sections,
                               PlacementPool placementPool) {
-            this(packageVersionId, packageId, packageType, sections, placementPool, null);
+            this(packageVersionId, packageId, packageType, sections, placementPool, null, null);
         }
         public PackageVersion(UUID packageVersionId, UUID packageId, String packageType, List<Section> sections) {
-            this(packageVersionId, packageId, packageType, sections, null, null);
+            this(packageVersionId, packageId, packageType, sections, null, null, null);
         }
         public PackageVersion(UUID packageVersionId, String packageType, List<Section> sections) {
-            this(packageVersionId, null, packageType, sections, null, null);
+            this(packageVersionId, null, packageType, sections, null, null, null);
         }
     }
 

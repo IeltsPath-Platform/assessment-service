@@ -102,7 +102,7 @@ public class AttemptCreator {
                     com.ieltspath.assessment.domain.exception.PendingTestGradingException.Reason.COURSE_TEST_PENDING);
         }
         var attempt = AssessmentAttempt.start(command.userId(), command.packageVersionId(), packageVersion.packageId(),
-                type, command.mode(), command.channel(), expiresAt, scope, skill, placementPool);
+                type, command.mode(), command.channel(), expiresAt, scope, skill, placementPool, packageVersion.title());
         attempts.save(attempt);
 
         var sectionEntities = new ArrayList<AttemptSection>();

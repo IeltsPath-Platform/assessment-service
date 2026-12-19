@@ -13,7 +13,7 @@ public class AssessmentPersistenceMapper {
         return new AssessmentAttempt(e.getId(), e.getUserId(), e.getPackageVersionId(), e.getAttemptType(), e.getMode(),
                 e.getChannel(), e.getStatus(), e.getStartedAt(), e.getSubmittedAt(), e.getExpiresAt(),
                 e.getRowVersion(), e.getCreatedAt(), e.getUpdatedAt(), e.getLearningGoalId(), e.getPackageId(),
-                e.getScope(), e.getSkill(), e.getPlacementPool());
+                e.getScope(), e.getSkill(), e.getPlacementPool(), e.getPackageTitle());
     }
     public AssessmentAttemptJpaEntity toEntity(AssessmentAttempt d) {
         var e = new AssessmentAttemptJpaEntity();
@@ -24,6 +24,7 @@ public class AssessmentPersistenceMapper {
         e.setLearningGoalId(d.getLearningGoalId());
         e.setPackageId(d.getPackageId()); e.setScope(d.getScope()); e.setSkill(d.getSkill());
         e.setPlacementPool(d.getPlacementPool());
+        e.setPackageTitle(d.getPackageTitle());
         return e;
     }
     public AttemptSection toDomain(AttemptSectionJpaEntity e) { return new AttemptSection(e.getId(), e.getAttemptId(), e.getContentSectionId(), e.getSortOrder(), e.getSnapshot(), e.getStartedAt(), e.getCompletedAt(), e.getPartNo(), e.getTimeSpentSeconds()); }

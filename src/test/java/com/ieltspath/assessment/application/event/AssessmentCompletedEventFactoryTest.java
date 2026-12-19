@@ -91,5 +91,26 @@ class AssessmentCompletedEventFactoryTest {
         assertTrue(payload.get("duration_ms").isNull());
         assertTrue(payload.get("error_code").isNull());
         assertEquals(attempt.getSubmittedAt(), event.data().submittedAt());
+        assertTrue(json.readTree(factory.toJson(event)).get("data").path("package_title").isMissingNode());
+    }
+
+    @Test
+    void namesTheTestTheAttemptWasStartedFrom() throws Exception {
+        AssessmentAttempt attempt = new AssessmentAttempt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                AttemptType.MOCK, AttemptMode.STANDARD, AttemptChannel.WEB, AttemptStatus.SUBMITTED, Instant.now(),
+                Instant.now(), null, 1, Instant.now(), Instant.now(), null, UUID.randomUUID(), null, null, null,
+                "IELTS Mock Test 3");
+        UUID item = UUID.randomUUID();
+        AssessmentResult result = new AssessmentResult(UUID.randomUUID(), attempt.getId(), 1, AssessmentResult.COMPLETED,
+                null, Instant.now());
+
+        AssessmentCompletedV2 event = factory.create(UUID.randomUUID(), Instant.now(), attempt, result,
+                List.of(new AttemptItem(item, UUID.randomUUID(), UUID.randomUUID(), 1, "{}", null, null)),
+                List.of(new ItemResult(UUID.randomUUID(), result.id(), item, 1.0, 1.0, true, null, "{}")),
+                List.of(), List.of(), List.of());
+
+        assertEquals("IELTS Mock Test 3", event.data().packageTitle());
+        assertEquals("IELTS Mock Test 3",
+                json.readTree(factory.toJson(event)).get("data").get("package_title").asText());
     }
 }

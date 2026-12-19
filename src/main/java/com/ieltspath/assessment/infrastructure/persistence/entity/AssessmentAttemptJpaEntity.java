@@ -53,4 +53,6 @@ public class AssessmentAttemptJpaEntity {
     private Skill skill;
     @Enumerated(EnumType.STRING) @Column(name = "placement_pool", length = 10)
     private PlacementPool placementPool;
+    @Column(name = "package_title")
+    private String packageTitle;
 }
