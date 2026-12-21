@@ -33,12 +33,20 @@ public class JdbcPlacementSpeakingGradeStore implements PlacementSpeakingGradeSt
         this.traceContext = traceContext;
     }
 
+    /**
+     * A section that declares no part number is numbered among the Speaking sections of its exam, and a question among
+     * those of its section: the stored order counts the whole exam and may start at 0 or 1.
+     */
     @Override
     public List<RecordingItem> recordings(UUID attemptId, UUID userId) {
         return jdbc.query("""
                 SELECT DISTINCT ON (ai.id) ai.id AS item_id,
-                       COALESCE((ase.section_snapshot->>'partNo')::integer, ase.sort_order + 1) AS part_no,
-                       ai.sort_order + 1 AS question_no,
+                       COALESCE((ase.section_snapshot->>'partNo')::integer,
+                                (SELECT count(*)::integer FROM attempt_sections earlier
+                                 WHERE earlier.attempt_id = ase.attempt_id AND earlier.sort_order <= ase.sort_order
+                                   AND upper(earlier.section_snapshot->>'skill') = 'SPEAKING')) AS part_no,
+                       (SELECT count(*) FROM attempt_items earlier
+                        WHERE earlier.attempt_section_id = ase.id AND earlier.sort_order <= ai.sort_order) AS question_no,
                        COALESCE(ai.question_snapshot->>'stem', ai.question_snapshot->>'prompt', '') AS question,
                        ls.audio_reference AS object_key, ls.id AS submission_id
                 FROM attempt_sections ase

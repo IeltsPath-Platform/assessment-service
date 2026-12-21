@@ -48,13 +48,19 @@ class PlacementSpeakingRecordingsIntegrationTest {
                 "speaking/one.wav", submission)), grades.recordings(attempt, user));
     }
 
-    @Test void usesTheSectionOrderWhenTheSectionHasNoPartNumber() {
+    @Test void numbersPartsAndQuestionsWithinSpeakingWhenTheSectionHasNoPartNumber() {
         UUID user = UUID.randomUUID();
         UUID attempt = placementAttempt(user);
-        UUID speaking = item(section(attempt, 2, "{\"skill\":\"speaking\",\"partNo\":null}"));
-        recording(user, speaking, "speaking/two.wav");
+        section(attempt, 5, "{\"skill\":\"WRITING\",\"partNo\":null}");
+        section(attempt, 6, "{\"skill\":\"SPEAKING\",\"partNo\":null}");
+        UUID second = section(attempt, 7, "{\"skill\":\"speaking\",\"partNo\":null}");
+        item(second, 1);
+        recording(user, item(second, 2), "speaking/two.wav");
 
-        assertEquals(3, grades.recordings(attempt, user).getFirst().partNo());
+        // The first Speaking section and the first question have no recording and still count.
+        var recording = grades.recordings(attempt, user).getFirst();
+        assertEquals(2, recording.partNo());
+        assertEquals(2, recording.questionNo());
     }
 
     @Test void isEmptyForAPlacementWithoutRecordings() {
@@ -80,9 +86,13 @@ class PlacementSpeakingRecordingsIntegrationTest {
     }
 
     private static UUID item(UUID section) {
+        return item(section, 0);
+    }
+
+    private static UUID item(UUID section, int order) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO attempt_items(id,attempt_section_id,question_version_id,sort_order,question_snapshot) "
-                + "VALUES(?,?,?,0,CAST(? AS JSONB))", id, section, UUID.randomUUID(),
+                + "VALUES(?,?,?,?,CAST(? AS JSONB))", id, section, UUID.randomUUID(), order,
                 "{\"stem\":\"Describe your town.\"}");
         return id;
     }
