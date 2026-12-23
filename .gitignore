@@ -1,0 +1,90 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+.kotlin
+
+### IntelliJ IDEA ###
+.idea/
+.idea/modules.xml
+.idea/jarRepositories.xml
+.idea/compiler.xml
+.idea/libraries/
+*.iws
+*.iml
+*.ipr
+
+### Eclipse ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Mac OS ###
+.DS_Store
+
+### Python ###
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+context
+.run-logs/
+*.log
+payload.json
+
+.env
+**/deeptutor-data/
+.codex-tmp/
+.m2-test-repository/
+
+# Local code graph runtime/artifacts
+.graphify-tools/
+graphify-out/
+.claude/
+claude/
+.agents/
+agents/
+
+
+# Microsoft Office lock files
+~$*
+
+# Local Maven repository cache
+.mvn-cache/
+
+### Local media copies (uploaded to the media bucket, never committed) ###
+services/content-service/media/
+
+# Vocabulary pronunciation tooling: generated mp3 and npm install stay local
+scripts/vocabulary-audio/.cache/
+scripts/vocabulary-audio/node_modules/
+
+# Practice cover tooling: downloaded candidates and generated covers stay local
+scripts/practice-covers/.cache/
+
+# Listening test tooling: generated recordings and npm install stay local
+scripts/listening-test/.cache/
+scripts/listening-test/node_modules/
+
+# Reference clones kept on a developer's machine to read, never tracked (AGENTS.md: third_party/ is not part of the build)
+third_party/
+
+# Service-account keys, never tracked (point FIREBASE_CREDENTIALS_FILE at a file here)
+secrets/
