@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      frame-ref:
+        description: Branch of the backend repository to build against, for a change that spans both
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  service:
+    uses: hieult-dev/backend/.github/workflows/service-ci.yml@dev
+    with:
+      service: assessment-service
+      frame-ref: ${{ inputs.frame-ref }}
