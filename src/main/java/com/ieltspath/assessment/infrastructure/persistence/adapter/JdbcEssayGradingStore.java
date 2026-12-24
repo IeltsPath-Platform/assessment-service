@@ -7,6 +7,7 @@ import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
 import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.events.assessment.EssayGradingRequestedV1;
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -60,22 +61,36 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void delegate(EssayGradingRequestedV1 event, Instant now) {
-        for (var item : event.data().items()) {
-            jdbc.update("""
-                    UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?, delegation_event_id = ?,
-                        delegation_attempts = 1
-                    WHERE idempotency_key = ? AND user_id = ? AND grading_mode = 'AI' AND status = 'QUEUED'
-                    """, Timestamp.from(now), event.eventId(), key(item.attemptItemId()), event.data().userId());
-        }
+        var data = event.data();
+        data.items().forEach(item -> start(event.eventId(), item.attemptItemId(), data.userId(), now));
+        publish(event.eventId(), data.attemptId(), event.eventType(), event, event.occurredAt());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delegate(WritingGradingRequestedV1 event, Instant now) {
+        var data = event.data();
+        start(event.eventId(), data.subjectId(), data.userId(), now);
+        publish(event.eventId(), data.groupId(), event.eventType(), event, event.occurredAt());
+    }
+
+    private void start(UUID eventId, UUID attemptItemId, UUID userId, Instant now) {
+        jdbc.update("""
+                UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?, delegation_event_id = ?,
+                    delegation_attempts = 1
+                WHERE idempotency_key = ? AND user_id = ? AND grading_mode = 'AI' AND status = 'QUEUED'
+                """, Timestamp.from(now), eventId, key(attemptItemId), userId);
+    }
+
+    private void publish(UUID eventId, UUID attemptId, String eventType, Object event, Instant occurredAt) {
         try {
             jdbc.update("""
                     INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,
                                               correlation_id,trace_context)
                     VALUES (?,'EssayGrade',?,?,CAST(? AS JSONB),?,?,?)
                     ON CONFLICT (id) DO NOTHING
-                    """, event.eventId(), event.data().attemptId().toString(), event.eventType(),
-                    json.writeValueAsString(event), Timestamp.from(event.occurredAt()), Correlation.current(),
-                    traceContext.capture());
+                    """, eventId, attemptId.toString(), eventType, json.writeValueAsString(event),
+                    Timestamp.from(occurredAt), Correlation.current(), traceContext.capture());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Yêu cầu chấm Writing không thể được ghi nhận.", exception);
         }
@@ -83,7 +98,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void startWithoutLearning(java.util.Collection<UUID> jobIds, Instant now) {
+    public void startWithoutRequest(java.util.Collection<UUID> jobIds, Instant now) {
         for (UUID jobId : jobIds) {
             jdbc.update("""
                     UPDATE grading_jobs SET status = 'PROCESSING', processing_started_at = ?
@@ -94,7 +109,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
 
     /**
      * Applied once per event: a redelivered result would otherwise be applied twice. Graded essays are completed here;
-     * the essays Learning could not grade are returned and left in processing for the caller to move on.
+     * the essays that could not be graded are returned and left in processing for the caller to move on.
      */
     @Override
     @Transactional
@@ -117,7 +132,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
                         item.promptVersion(), Timestamp.from(now), key(item.attemptItemId()), result.userId());
                 completed.forEach(gateJobs::recordComparison);
             } else {
-                // Only a job still waiting for Learning: one that has moved on (to an examiner, say) is left alone.
+                // Only a job still waiting for its grade: one that has moved on (to an examiner, say) is left alone.
                 jdbc.query("""
                         SELECT id, submission_id FROM grading_jobs
                         WHERE idempotency_key = ? AND user_id = ? AND grading_mode = 'AI' AND status = 'PROCESSING'
@@ -146,7 +161,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
                 """, (rs, row) -> rs.getObject(1, UUID.class), Timestamp.from(startedBefore), maxSends);
         int sent = 0;
         for (UUID event : events) {
-            // A new outbox row carries the original payload, so Learning sees the same request id and applies it once.
+            // A new outbox row carries the original payload, so the grader sees the same request id and applies it once.
             int copied = jdbc.update("""
                     INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,
                                               correlation_id,trace_context)

@@ -17,8 +17,8 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * What happens to an essay Learning did not grade (it failed, the learner was past the daily allowance, or Learning never
- * answered): a placement test or a mock exam completes the essay without a band, so the result carries no Writing score;
+ * What happens to an essay the AI did not grade (it failed, the learner was past the daily allowance, or no answer ever
+ * came): a placement test or a mock exam completes the essay without a band, so the result carries no Writing score;
  * a topic, course or official practice test hands the essay to an examiner. The reason on the examiner's job keeps the
  * old labels.
  */

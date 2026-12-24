@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -92,6 +93,27 @@ class AssessmentCompletedEventFactoryTest {
         assertTrue(payload.get("error_code").isNull());
         assertEquals(attempt.getSubmittedAt(), event.data().submittedAt());
         assertTrue(json.readTree(factory.toJson(event)).get("data").path("package_title").isMissingNode());
+    }
+
+    @Test
+    void onlyAnEssaySentToTheAiIsMarkedAsOne() throws Exception {
+        AssessmentAttempt attempt = AssessmentAttempt.start(UUID.randomUUID(), UUID.randomUUID(), AttemptType.TOPIC_GATE,
+                AttemptMode.STANDARD, AttemptChannel.WEB, null);
+        UUID essay = UUID.randomUUID();
+        UUID choice = UUID.randomUUID();
+        AssessmentResult result = new AssessmentResult(UUID.randomUUID(), attempt.getId(), 1, AssessmentResult.COMPLETED,
+                null, Instant.now());
+
+        AssessmentCompletedV2 event = factory.create(UUID.randomUUID(), Instant.now(), attempt, result,
+                List.of(new AttemptItem(essay, UUID.randomUUID(), UUID.randomUUID(), 1, "{}", null, null),
+                        new AttemptItem(choice, UUID.randomUUID(), UUID.randomUUID(), 2, "{}", null, null)),
+                List.of(new ItemResult(UUID.randomUUID(), result.id(), essay, 1.0, 1.0, true, null, "{}"),
+                        new ItemResult(UUID.randomUUID(), result.id(), choice, 1.0, 1.0, true, null, "{}")),
+                List.of(), List.of(), List.of(), Set.of(), false, Set.of(essay));
+
+        JsonNode items = json.readTree(factory.toJson(event)).get("data").get("item_results");
+        assertTrue(items.get(0).get("essay_sent_to_ai").asBoolean());
+        assertTrue(items.get(1).path("essay_sent_to_ai").isMissingNode());
     }
 
     @Test

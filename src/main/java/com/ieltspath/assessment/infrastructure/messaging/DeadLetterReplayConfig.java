@@ -22,6 +22,8 @@ public class DeadLetterReplayConfig {
         return new DeadLetterReplayer(connectionFactory, amqpAdmin, List.of(
                 DeadLetterRoute.toQueue(StaffDirectoryMessagingConfig.DLQ, StaffDirectoryMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(EssayGradingCompletedMessagingConfig.DLQ, EssayGradingCompletedMessagingConfig.QUEUE),
+                DeadLetterRoute.toQueue(WritingGradingCompletedMessagingConfig.DLQ,
+                        WritingGradingCompletedMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(PlacementSpeakingCompletedMessagingConfig.DLQ,
                         PlacementSpeakingCompletedMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(UserDeletionMessagingConfig.DEAD_LETTER_QUEUE, UserDeletionMessagingConfig.QUEUE)));

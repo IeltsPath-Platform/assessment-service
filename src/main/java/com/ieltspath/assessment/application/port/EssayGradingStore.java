@@ -2,17 +2,18 @@ package com.ieltspath.assessment.application.port;
 
 import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.events.assessment.EssayGradingRequestedV1;
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Hands the queued essay jobs of an attempt to Learning and records what comes back. */
+/** Hands the queued essay jobs of an attempt to the AI grader (grading-service or Learning) and records what comes back. */
 public interface EssayGradingStore {
     record Essay(UUID jobId, UUID submissionId, UUID attemptItemId, UUID questionVersionId, String text,
                  String questionSnapshot, String answerSnapshot, List<UUID> knowledgePointIds) { }
 
-    /** An AI job whose essay nobody graded; {@code code} says why (Learning's failure code, or {@code NO_ANSWER}). */
+    /** An AI job whose essay nobody graded; {@code code} says why (the grader's failure code, or {@code NO_ANSWER}). */
     record Ungraded(UUID jobId, UUID userId, UUID attemptId, UUID attemptItemId, UUID submissionId, String code) { }
 
     /** The attempt's essays whose AI job is still waiting. */
@@ -24,14 +25,17 @@ public interface EssayGradingStore {
      */
     void delegate(EssayGradingRequestedV1 event, Instant now);
 
-    /**
-     * Puts waiting jobs in processing without a request to Learning, so they can be moved on at once (an essay whose
-     * prompt Learning cannot use).
-     */
-    void startWithoutLearning(java.util.Collection<UUID> jobIds, Instant now);
+    /** The same for the one essay of a request to grading-service. */
+    void delegate(WritingGradingRequestedV1 event, Instant now);
 
     /**
-     * Completes the graded essays and returns the essays Learning could not grade, still waiting for the caller to move
+     * Puts waiting jobs in processing without a request, so they can be moved on at once (an essay the grader cannot
+     * use).
+     */
+    void startWithoutRequest(java.util.Collection<UUID> jobIds, Instant now);
+
+    /**
+     * Completes the graded essays and returns the essays that could not be graded, still waiting for the caller to move
      * them on. An event already applied changes nothing.
      */
     List<Ungraded> record(UUID eventId, EssayGradingCompletedV1.Data result, Instant now);

@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Looks after essays Learning never answered: after {@code stuck-after} the request is sent again, up to
+ * Looks after essays that never got an answer: after {@code stuck-after} the request is sent again, up to
  * {@code resend-limit} times, and once those are used the essay is moved on like one that could not be graded.
  */
 @Service

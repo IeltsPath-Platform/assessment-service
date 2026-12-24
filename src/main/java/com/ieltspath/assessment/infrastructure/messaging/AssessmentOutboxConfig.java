@@ -15,6 +15,8 @@ import com.ieltspath.events.assessment.GradingPoolWaitingV1;
 import com.ieltspath.events.assessment.GradingRequestedV1;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
+import com.ieltspath.events.grading.GradingMessaging;
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +29,7 @@ import java.util.Map;
 /** What assessment-service tells the shared outbox relay: its table, and the routing key of each event type. */
 @Configuration
 class AssessmentOutboxConfig {
+    /** The events that go out on Assessment's own exchange. */
     static final Map<String, String> ROUTING_KEYS = Map.of(
             AssessmentCompletedV2.EVENT_TYPE, AssessmentMessaging.COMPLETED_ROUTING_KEY,
             GradingOverdueV1.EVENT_TYPE, AssessmentMessaging.GRADING_OVERDUE_ROUTING_KEY,
@@ -48,6 +51,10 @@ class AssessmentOutboxConfig {
     OutboxPublisher assessmentOutboxPublisher(RabbitTemplate rabbitTemplate,
                                               @Value("${app.outbox.relay.confirm-timeout:PT5S}") Duration confirmTimeout) {
         return new AmqpOutboxPublisher(rabbitTemplate, event -> {
+            if (WritingGradingRequestedV1.EVENT_TYPE.equals(event.eventType())) {
+                return new AmqpOutboxPublisher.Route(GradingMessaging.EXCHANGE,
+                        GradingMessaging.WRITING_REQUESTED_ROUTING_KEY, event.eventType());
+            }
             String routingKey = ROUTING_KEYS.get(event.eventType());
             return routingKey == null ? null
                     : new AmqpOutboxPublisher.Route(AssessmentMessaging.EXCHANGE, routingKey, event.eventType());
