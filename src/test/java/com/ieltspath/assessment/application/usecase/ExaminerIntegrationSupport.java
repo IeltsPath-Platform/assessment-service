@@ -1,8 +1,8 @@
 package com.ieltspath.assessment.application.usecase;
 
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.ieltspath.assessment.application.command.*;
 import com.ieltspath.assessment.application.port.ContentPackageProvider;
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.assessment.domain.vo.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -47,7 +47,7 @@ abstract class ExaminerIntegrationSupport {
     @Autowired StartAssessmentAttemptUseCase start;
     @Autowired CreateLearnerSubmissionUseCase submissions;
     @Autowired SubmitAssessmentAttemptUseCase submit;
-    @Autowired ApplyEssayGradingResultUseCase learningResults;
+    @Autowired ApplyEssayGradingResultUseCase gradingResults;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired com.ieltspath.assessment.application.port.GateEssayJobStore essayJobs;
@@ -57,26 +57,26 @@ abstract class ExaminerIntegrationSupport {
     @MockitoBean ContentPackageProvider content;
     final UUID learner = UUID.randomUUID();
 
-    /** Learning's reply for the attempt's essays that are waiting for it: graded with a band, or failed with a code. */
-    void learningGrades(UUID attemptId, BigDecimal band, String summary,
-                        List<EssayGradingCompletedV1.Criterion> criteria, List<String> focus) {
-        reply(attemptId, items -> items.stream().map(id -> new EssayGradingCompletedV1.Item(id,
-                EssayGradingCompletedV1.GRADED, band, summary, criteria, focus, "WRITING_TASK_2@1+tplv3", null)).toList());
+    /** The grader's reply for the attempt's essays that are waiting for it: graded with a band, or failed with a code. */
+    void aiGrades(UUID attemptId, BigDecimal band, String summary,
+                        List<EssayGradeResult.Criterion> criteria, List<String> focus) {
+        reply(attemptId, items -> items.stream().map(id -> new EssayGradeResult.Item(id,
+                EssayGradeResult.GRADED, band, summary, criteria, focus, "WRITING_TASK_2@1+tplv3", null)).toList());
     }
 
-    void learningFails(UUID attemptId, String failureCode) {
-        reply(attemptId, items -> items.stream().map(id -> new EssayGradingCompletedV1.Item(id,
-                EssayGradingCompletedV1.FAILED, null, null, List.of(), List.of(), null, failureCode)).toList());
+    void aiFails(UUID attemptId, String failureCode) {
+        reply(attemptId, items -> items.stream().map(id -> new EssayGradeResult.Item(id,
+                EssayGradeResult.FAILED, null, null, List.of(), List.of(), null, failureCode)).toList());
     }
 
-    private void reply(UUID attemptId, java.util.function.Function<List<UUID>, List<EssayGradingCompletedV1.Item>> items) {
+    private void reply(UUID attemptId, java.util.function.Function<List<UUID>, List<EssayGradeResult.Item>> items) {
         List<UUID> waiting = jdbc.queryForList("""
                 SELECT ai.id FROM attempt_items ai JOIN attempt_sections s ON s.id = ai.attempt_section_id
                 JOIN learner_submissions ls ON ls.attempt_item_id = ai.id
                 JOIN grading_jobs gj ON gj.submission_id = ls.id
                 WHERE s.attempt_id = ? AND gj.grading_mode = 'AI' AND gj.status = 'PROCESSING'
                 """, UUID.class, attemptId);
-        learningResults.apply(UUID.randomUUID(), new EssayGradingCompletedV1.Data(attemptId, learner, items.apply(waiting)));
+        gradingResults.apply(UUID.randomUUID(), new EssayGradeResult(attemptId, learner, items.apply(waiting)));
     }
     final UUID examiner = UUID.randomUUID();
 

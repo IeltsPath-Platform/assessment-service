@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 /**
  * Grades the Listening and Reading of a submitted mock exam into a {@code DRAFT} result: one item result per objective
  * item and one skill score, with its band, per skill. The result is not completed here. Writing and Speaking are graded
- * by Learning, and only when all four skills have a band is the result finished and the overall band set. A mock exam
+ * by grading-service, and only when all four skills have a band is the result finished and the overall band set. A mock exam
  * writes no mastery, so no completion event leaves from this step.
  */
 @Service

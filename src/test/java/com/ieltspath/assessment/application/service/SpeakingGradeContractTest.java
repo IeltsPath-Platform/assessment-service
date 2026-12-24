@@ -1,7 +1,7 @@
 package com.ieltspath.assessment.application.service;
 
+import com.ieltspath.assessment.application.result.SpeakingGradeResult;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore.RecordingItem;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import org.junit.jupiter.api.Test;
@@ -49,16 +49,15 @@ class SpeakingGradeContractTest {
 
         var result = SpeakingGradeContract.toResult(answer);
 
-        assertThat(result.eventId()).isEqualTo(answer.eventId());
-        assertThat(result.data()).isEqualTo(new SpeakingGradingCompletedV1.Data(attempt, user, "GRADED",
-                new BigDecimal("6.5"), List.of(new SpeakingGradingCompletedV1.Criterion("FC", new BigDecimal("6.0"),
+        assertThat(result).isEqualTo(new SpeakingGradeResult(attempt, user, "GRADED",
+                new BigDecimal("6.5"), List.of(new SpeakingGradeResult.Criterion("FC", new BigDecimal("6.0"),
                 "Speaks at length.")), "A fair answer.", "IELTS_SPEAKING", 3, null));
     }
 
     @Test
     void aGradeWithoutABandCountsAsNoGrade() {
         var result = SpeakingGradeContract.toResult(answer("GRADED", null, new SpeakingGradeCompletedV1.Grade(null,
-                List.of(), "ok", "IELTS_SPEAKING", 3, "s3", "a".repeat(64), Map.of(), Map.of()))).data();
+                List.of(), "ok", "IELTS_SPEAKING", 3, "s3", "a".repeat(64), Map.of(), Map.of())));
 
         assertThat(result.status()).isEqualTo("FAILED");
         assertThat(result.failureCode()).isEqualTo("GRADING_FAILED");
@@ -68,7 +67,7 @@ class SpeakingGradeContractTest {
     @CsvSource({"NO_SPEECH,NO_SPEECH", "RECORDING_UNAVAILABLE,RECORDING_UNAVAILABLE", "LLM_FAILED,LLM_FAILED",
             "SOMETHING_NEW,GRADING_FAILED", ",GRADING_FAILED"})
     void aFailureKeepsACodeTheExaminerRulesKnow(String code, String expected) {
-        String kept = SpeakingGradeContract.toResult(answer("FAILED", code, null)).data().failureCode();
+        String kept = SpeakingGradeContract.toResult(answer("FAILED", code, null)).failureCode();
 
         assertThat(kept).isEqualTo(expected);
         assertThat(SystemExaminerReviews.recoverablePlacementSpeaking(kept))

@@ -1,12 +1,12 @@
 package com.ieltspath.assessment.infrastructure.persistence;
 
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.EssayGradingStore;
 import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcEssayGradingStore;
 import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcGateEssayJobStore;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
-/** Test essays handed to Learning: the grading jobs move with the results, and a result counts only once. */
+/** Test essays handed to grading-service: the grading jobs move with the results, and a result counts only once. */
 @Testcontainers(disabledWithoutDocker = true)
 class EssayGradingStoreIntegrationTest {
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine");
@@ -42,7 +42,7 @@ class EssayGradingStoreIntegrationTest {
                 new JdbcGateEssayJobStore(new NamedParameterJdbcTemplate(source)));
     }
 
-    @Test void handsTheQueuedEssayToLearningAndCompletesItWithLearningsGrade() {
+    @Test void handsTheQueuedEssayToTheGraderAndCompletesItWithItsGrade() {
         UUID user = UUID.randomUUID();
         UUID attempt = placementAttempt(user);
         UUID item = essay(user, attempt);
@@ -56,7 +56,7 @@ class EssayGradingStoreIntegrationTest {
         assertEquals("PROCESSING", status(item));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM outbox_events WHERE event_type = ? AND aggregate_id = ?", Integer.class,
-                EssayGradingRequestedV1.EVENT_TYPE, attempt.toString()));
+                WritingGradingRequestedV1.EVENT_TYPE, attempt.toString()));
 
         store.record(UUID.randomUUID(), result(attempt, user, item, "GRADED", new BigDecimal("6.5")), now);
 
@@ -65,7 +65,7 @@ class EssayGradingStoreIntegrationTest {
                 "SELECT llm_band FROM grading_jobs WHERE idempotency_key = ?", BigDecimal.class, key(item))));
         assertTrue(jdbc.queryForObject("SELECT llm_feedback::text FROM grading_jobs WHERE idempotency_key = ?",
                 String.class, key(item)).contains("Clear position."));
-        // Learning's grade is kept for the comparison with an examiner, as a local grade is.
+        // The grade is kept for the comparison with an examiner.
         assertEquals(0, new BigDecimal("6.5").compareTo(jdbc.queryForObject("""
                 SELECT c.llm_band FROM essay_grade_comparisons c JOIN learner_submissions l ON l.id = c.submission_id
                 WHERE l.attempt_item_id = ?""", BigDecimal.class, item)));
@@ -115,7 +115,7 @@ class EssayGradingStoreIntegrationTest {
         assertEquals(1, store.resendSilent(start.plusSeconds(701), 3, start.plusSeconds(1400)));
         assertEquals(0, store.resendSilent(start.plusSeconds(1401), 3, start.plusSeconds(2100)), "sent three times already");
         assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND event_type = ?",
-                Integer.class, attempt.toString(), EssayGradingRequestedV1.EVENT_TYPE));
+                Integer.class, attempt.toString(), WritingGradingRequestedV1.EVENT_TYPE));
         assertEquals(1, jdbc.queryForObject("SELECT count(DISTINCT payload->>'event_id') FROM outbox_events "
                 + "WHERE aggregate_id = ?", Integer.class, attempt.toString()));
 
@@ -131,18 +131,18 @@ class EssayGradingStoreIntegrationTest {
         return jdbc.queryForObject("SELECT status FROM grading_jobs WHERE idempotency_key = ?", String.class, key(item));
     }
 
-    private static EssayGradingRequestedV1 request(UUID attempt, UUID user, UUID item) {
-        return new EssayGradingRequestedV1(UUID.randomUUID(), EssayGradingRequestedV1.EVENT_TYPE,
-                Instant.now(), EssayGradingRequestedV1.SOURCE, new EssayGradingRequestedV1.Data(
-                attempt, user, List.of(new EssayGradingRequestedV1.Item(item, UUID.randomUUID(), "Discuss.",
-                "TASK_2", 250, new BigDecimal("6.0"), null, List.of(), "Cities grow."))));
+    private static WritingGradingRequestedV1 request(UUID attempt, UUID user, UUID item) {
+        return new WritingGradingRequestedV1(UUID.randomUUID(), WritingGradingRequestedV1.EVENT_TYPE, Instant.now(),
+                "assessment-service", new WritingGradingRequestedV1.Data("assessment", item, attempt, user, true,
+                new WritingGradingRequestedV1.Prompt(UUID.randomUUID(), "Discuss.", "TASK_2", 250, null,
+                        new BigDecimal("6.0"), null, List.of(), null, List.of()), "Cities grow."));
     }
 
-    private static EssayGradingCompletedV1.Data result(UUID attempt, UUID user, UUID item, String status,
+    private static EssayGradeResult result(UUID attempt, UUID user, UUID item, String status,
                                                                   BigDecimal band) {
-        var criteria = band == null ? List.<EssayGradingCompletedV1.Criterion>of()
-                : List.of(new EssayGradingCompletedV1.Criterion("TR", band, "Clear position."));
-        return new EssayGradingCompletedV1.Data(attempt, user, List.of(new EssayGradingCompletedV1.Item(
+        var criteria = band == null ? List.<EssayGradeResult.Criterion>of()
+                : List.of(new EssayGradeResult.Criterion("TR", band, "Clear position."));
+        return new EssayGradeResult(attempt, user, List.of(new EssayGradeResult.Item(
                 item, status, band, band == null ? null : "Fair.", criteria, List.of(), band == null ? null : "WT2@1",
                 band == null ? "INVALID_GRADE" : null)));
     }

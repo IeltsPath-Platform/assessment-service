@@ -1,7 +1,6 @@
 package com.ieltspath.assessment.application.service;
 
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.ieltspath.events.grading.WritingGradeV1;
 import com.ieltspath.events.grading.WritingGradingCompletedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
@@ -25,7 +24,7 @@ class WritingGradingContractTest {
     void anEssayIsSentWithItsPromptUnderTheNamesTheAnswerComesBackWith() {
         UUID question = UUID.randomUUID();
         UUID point = UUID.randomUUID();
-        var essay = new EssayGradingRequestedV1.Item(item, question, "The chart shows...", "TASK_1", 150,
+        var essay = new WritingGradingContract.Essay(item, question, "The chart shows...", "TASK_1", 150,
                 new BigDecimal("6.0"), "1990: 5%", List.of(point), "The chart gives information.");
 
         var data = WritingGradingContract.toRequest(attempt, user, essay, true, Instant.now()).data();
@@ -46,9 +45,9 @@ class WritingGradingContractTest {
 
         var result = WritingGradingContract.toResult(answer(WritingGradingCompletedV1.GRADED, null, "WT2@1", grade));
 
-        assertThat(result).isEqualTo(new EssayGradingCompletedV1.Data(attempt, user, List.of(
-                new EssayGradingCompletedV1.Item(item, "GRADED", new BigDecimal("6.5"), "A fair essay.",
-                        List.of(new EssayGradingCompletedV1.Criterion("TR", new BigDecimal("6.0"),
+        assertThat(result).isEqualTo(new EssayGradeResult(attempt, user, List.of(
+                new EssayGradeResult.Item(item, "GRADED", new BigDecimal("6.5"), "A fair essay.",
+                        List.of(new EssayGradeResult.Criterion("TR", new BigDecimal("6.0"),
                                 "Clear position. Develop the second idea.")), List.of("Develop ideas"), "WT2@1", null))));
     }
 
@@ -80,8 +79,8 @@ class WritingGradingContractTest {
         assertThat(WritingGradingContract.accepts(essay(task, "An essay."))).isFalse();
     }
 
-    private EssayGradingRequestedV1.Item essay(String task, String text) {
-        return new EssayGradingRequestedV1.Item(item, UUID.randomUUID(), "Discuss.", task, 250, null, null, List.of(),
+    private WritingGradingContract.Essay essay(String task, String text) {
+        return new WritingGradingContract.Essay(item, UUID.randomUUID(), "Discuss.", task, 250, null, null, List.of(),
                 text);
     }
 

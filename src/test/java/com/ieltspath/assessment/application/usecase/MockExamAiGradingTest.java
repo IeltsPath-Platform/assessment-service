@@ -1,5 +1,6 @@
 package com.ieltspath.assessment.application.usecase;
 
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
@@ -28,7 +29,6 @@ import com.ieltspath.assessment.domain.vo.AttemptStatus;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.GradingSource;
 import com.ieltspath.assessment.domain.vo.Skill;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -103,7 +103,7 @@ class MockExamAiGradingTest {
         submissions = mock(LearnerSubmissionRepository.class);
         when(submissions.save(any())).thenAnswer(call -> call.getArgument(0));
         grading = new MockExamAiGrading(attempts, sections, attemptItems, results, itemResults, skillScores, completer,
-                jobs, speakingGrades, new SpeakingGradingDelegation(speakingGrades, false), delegation, responses, submissions, new ObjectMapper(), 600);
+                jobs, speakingGrades, new SpeakingGradingDelegation(speakingGrades), delegation, responses, submissions, new ObjectMapper(), 600);
     }
 
     @Test
@@ -202,7 +202,7 @@ class MockExamAiGradingTest {
     }
 
     @Test
-    void handedInEssaysAndRecordingsAreSentToLearningAndTheResultWaitsForThem() {
+    void handedInEssaysAndRecordingsAreSentToTheGraderAndTheResultWaitsForThem() {
         when(jobs.submittedEssays(anyCollection())).thenReturn(Map.of(task2.id(), UUID.randomUUID()));
         when(speakingGrades.recordings(attemptId, attempt.getUserId())).thenReturn(List.of(
                 new PlacementSpeakingGradeStore.RecordingItem(speakingItem.id(), 1, 1, "Describe a town.", "speaking/u/a.webm")));
@@ -211,7 +211,7 @@ class MockExamAiGradingTest {
 
         verify(jobs).enqueueAi(any(), any());
         verify(delegation).delegate(attempt);
-        verify(speakingGrades).enqueue(any(SpeakingGradingRequestedV1.class), any());
+        verify(speakingGrades).enqueue(any(SpeakingGradeRequestedV1.class), any());
         verify(completer, never()).complete(any(), any(), any(), any());
     }
 

@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Sends again the essay requests Learning never answered. Several instances may run it: the jobs are locked per row. */
+/** Sends again the essay requests grading-service never answered. Several instances may run it: the jobs are locked per row. */
 @Component
 public class EssayGradingResendScheduler {
     private static final Logger log = LoggerFactory.getLogger(EssayGradingResendScheduler.class);

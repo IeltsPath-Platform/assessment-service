@@ -6,7 +6,6 @@ import com.ieltspath.commonoutbox.OutboxPublisher;
 import com.ieltspath.commonoutbox.OutboxStore;
 import com.ieltspath.events.assessment.AssessmentCompletedV2;
 import com.ieltspath.events.assessment.AssessmentMessaging;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.events.assessment.GradingCompletedV1;
 import com.ieltspath.events.assessment.GradingDueSoonV1;
 import com.ieltspath.events.assessment.GradingExpiryV1;
@@ -14,7 +13,6 @@ import com.ieltspath.events.assessment.GradingOverdueV1;
 import com.ieltspath.events.assessment.GradingPoolWaitingV1;
 import com.ieltspath.events.assessment.GradingRequestedV1;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.ieltspath.events.grading.GradingMessaging;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
@@ -39,9 +37,7 @@ class AssessmentOutboxConfig {
             GradingDueSoonV1.EVENT_TYPE, AssessmentMessaging.GRADING_DUE_SOON_ROUTING_KEY,
             GradingRequestedV1.EVENT_TYPE, AssessmentMessaging.GRADING_REQUESTED_ROUTING_KEY,
             GradingCompletedV1.EVENT_TYPE, AssessmentMessaging.GRADING_COMPLETED_ROUTING_KEY,
-            HumanReviewCompletedV1.EVENT_TYPE, AssessmentMessaging.HUMAN_REVIEW_COMPLETED_ROUTING_KEY,
-            SpeakingGradingRequestedV1.EVENT_TYPE, AssessmentMessaging.SPEAKING_GRADING_REQUESTED_ROUTING_KEY,
-            EssayGradingRequestedV1.EVENT_TYPE, AssessmentMessaging.ESSAY_GRADING_REQUESTED_ROUTING_KEY);
+            HumanReviewCompletedV1.EVENT_TYPE, AssessmentMessaging.HUMAN_REVIEW_COMPLETED_ROUTING_KEY);
 
     @Bean
     OutboxStore assessmentOutboxStore(JdbcTemplate jdbc) {

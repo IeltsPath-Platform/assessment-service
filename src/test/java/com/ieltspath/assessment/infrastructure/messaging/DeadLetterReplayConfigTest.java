@@ -19,10 +19,8 @@ class DeadLetterReplayConfigTest {
     @Test
     void everyDeadLetterQueueThisServiceDeclaresHasARoute() {
         Set<String> declared = Stream.<Declarables>of(
-                        new EssayGradingCompletedMessagingConfig().essayGradingCompletedTopology(1),
                         new WritingGradingCompletedMessagingConfig().writingGradingCompletedTopology(1),
                         new SpeakingGradeCompletedMessagingConfig().speakingGradeCompletedTopology(1),
-                        new PlacementSpeakingCompletedMessagingConfig().placementSpeakingCompletedTopology(1),
                         new UserDeletionMessagingConfig().assessmentUserDeletedTopology(1),
                         new StaffDirectoryMessagingConfig().staffDirectoryTopology(1))
                 .flatMap(topology -> topology.getDeclarablesByType(Queue.class).stream())

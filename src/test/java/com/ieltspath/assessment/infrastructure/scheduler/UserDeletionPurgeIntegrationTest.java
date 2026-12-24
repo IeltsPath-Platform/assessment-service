@@ -1,10 +1,10 @@
 package com.ieltspath.assessment.infrastructure.scheduler;
 
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.assessment.config.SpeakingRecordingProperties;
 import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcDeletedUserStore;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.AssessmentCompletedV2;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -172,10 +172,12 @@ class UserDeletionPurgeIntegrationTest {
                         "PLACEMENT", "COMPLETED", Instant.now(), new java.math.BigDecimal("6.0"), List.of()));
     }
 
-    private static SpeakingGradingRequestedV1 speakingRequested(UUID learner) {
-        return new SpeakingGradingRequestedV1(UUID.randomUUID(), SpeakingGradingRequestedV1.EVENT_TYPE, Instant.now(),
-                SpeakingGradingRequestedV1.SOURCE, new SpeakingGradingRequestedV1.Data(UUID.randomUUID(), learner, List.of(
-                        new SpeakingGradingRequestedV1.Item(UUID.randomUUID(), 1, 1, "Describe your home", "speaking/" + learner + "/a.webm"))));
+    private static SpeakingGradeRequestedV1 speakingRequested(UUID learner) {
+        UUID attempt = UUID.randomUUID();
+        return new SpeakingGradeRequestedV1(UUID.randomUUID(), SpeakingGradeRequestedV1.EVENT_TYPE, Instant.now(),
+                "assessment-service", new SpeakingGradeRequestedV1.Data("assessment", attempt, attempt, learner,
+                SpeakingGradeRequestedV1.PART, true, List.of(new SpeakingGradeRequestedV1.Recording(1, 1,
+                "Describe your home", "speaking/" + learner + "/a.webm")), null, List.of()));
     }
 
     private static void outboxEvent(String payload) {

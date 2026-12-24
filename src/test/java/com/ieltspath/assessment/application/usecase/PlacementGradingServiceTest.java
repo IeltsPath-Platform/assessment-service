@@ -434,7 +434,7 @@ class PlacementGradingServiceTest {
     private PlacementGradingService service(Double configuredSpeakingBand,PlacementSpeakingGradeStore store,boolean enabled) {
         return new PlacementGradingService(attempts,sections,attemptItems,responses,results,itemResults,completer,jobs,
                 autoGrader,new ObjectMapper(),skillScores,configuredSpeakingBand,5.5,store,
-                store == null ? null : new SpeakingGradingDelegation(store, false),enabled);
+                store == null ? null : new SpeakingGradingDelegation(store),enabled);
     }
 
     private AttemptItem item(String skill, String answerSnapshot) {
