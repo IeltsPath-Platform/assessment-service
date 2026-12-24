@@ -5,7 +5,7 @@ import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
 import com.ieltspath.assessment.domain.repository.AttemptItemRepository;
-import com.ieltspath.assessment.domain.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;

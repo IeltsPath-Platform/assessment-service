@@ -12,7 +12,7 @@ import com.ieltspath.assessment.domain.repository.AttemptItemRepository;
 import com.ieltspath.assessment.domain.repository.AttemptSectionRepository;
 import com.ieltspath.assessment.domain.repository.ItemResultRepository;
 import com.ieltspath.assessment.domain.repository.SkillScoreRepository;
-import com.ieltspath.assessment.domain.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
