@@ -20,6 +20,11 @@
         <dependency><groupId>com.ieltspath</groupId><artifactId>common-search</artifactId><version>${project.version}</version></dependency>
         <dependency>
             <groupId>com.ieltspath</groupId>
+            <artifactId>common-grading</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ieltspath</groupId>
             <artifactId>common-llm</artifactId>
             <version>${project.version}</version>
         </dependency>

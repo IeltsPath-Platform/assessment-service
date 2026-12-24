@@ -2,7 +2,7 @@ package com.ieltspath.assessment.application.usecase;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.assessment.domain.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 
 import java.math.BigDecimal;
 import java.util.Map;
