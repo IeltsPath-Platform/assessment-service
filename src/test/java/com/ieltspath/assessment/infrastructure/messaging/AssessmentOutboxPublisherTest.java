@@ -7,6 +7,7 @@ import com.ieltspath.events.assessment.AssessmentCompletedV2;
 import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
 import com.ieltspath.events.grading.GradingMessaging;
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -87,6 +88,16 @@ class AssessmentOutboxPublisherTest {
         publisher.publish(event(WritingGradingRequestedV1.EVENT_TYPE, null));
 
         verify(rabbit).send(eq(GradingMessaging.EXCHANGE), eq(GradingMessaging.WRITING_REQUESTED_ROUTING_KEY),
+                any(Message.class), any(CorrelationData.class));
+    }
+
+    @Test
+    void routesTheSpeakingOfATestToGradingServiceOnTheGradingExchange() {
+        brokerAcknowledges();
+
+        publisher.publish(event(SpeakingGradeRequestedV1.EVENT_TYPE, null));
+
+        verify(rabbit).send(eq(GradingMessaging.EXCHANGE), eq(GradingMessaging.SPEAKING_REQUESTED_ROUTING_KEY),
                 any(Message.class), any(CorrelationData.class));
     }
 

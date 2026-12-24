@@ -16,6 +16,7 @@ import com.ieltspath.events.assessment.GradingRequestedV1;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.ieltspath.events.grading.GradingMessaging;
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,6 +55,10 @@ class AssessmentOutboxConfig {
             if (WritingGradingRequestedV1.EVENT_TYPE.equals(event.eventType())) {
                 return new AmqpOutboxPublisher.Route(GradingMessaging.EXCHANGE,
                         GradingMessaging.WRITING_REQUESTED_ROUTING_KEY, event.eventType());
+            }
+            if (SpeakingGradeRequestedV1.EVENT_TYPE.equals(event.eventType())) {
+                return new AmqpOutboxPublisher.Route(GradingMessaging.EXCHANGE,
+                        GradingMessaging.SPEAKING_REQUESTED_ROUTING_KEY, event.eventType());
             }
             String routingKey = ROUTING_KEYS.get(event.eventType());
             return routingKey == null ? null

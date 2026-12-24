@@ -8,6 +8,7 @@ import com.ieltspath.commonobservability.OutboxTraceContext;
 import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -65,19 +66,32 @@ public class JdbcPlacementSpeakingGradeStore implements PlacementSpeakingGradeSt
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(SpeakingGradingRequestedV1 event, Instant deadline) {
+        enqueue(event.data().attemptId(), event.data().userId(), event.eventId(), event.eventType(), event.occurredAt(),
+                event, deadline);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueue(SpeakingGradeRequestedV1 event, Instant deadline) {
+        enqueue(event.data().subjectId(), event.data().userId(), event.eventId(), event.eventType(), event.occurredAt(),
+                event, deadline);
+    }
+
+    private void enqueue(UUID attemptId, UUID userId, UUID eventId, String eventType, Instant occurredAt, Object event,
+                         Instant deadline) {
         try {
             String payload = json.writeValueAsString(event);
             jdbc.update("""
                     INSERT INTO placement_speaking_grades(attempt_id,user_id,status,deadline_at)
                     VALUES (?,?,'PENDING',?) ON CONFLICT (attempt_id) DO NOTHING
-                    """, event.data().attemptId(), event.data().userId(), Timestamp.from(deadline));
+                    """, attemptId, userId, Timestamp.from(deadline));
             jdbc.update("""
                     INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,
                                               correlation_id,trace_context)
                     VALUES (?,'PlacementSpeakingGrade',?,?,CAST(? AS JSONB),?,?,?)
                     ON CONFLICT (id) DO NOTHING
-                    """, event.eventId(), event.data().attemptId().toString(), event.eventType(), payload,
-                    Timestamp.from(event.occurredAt()), Correlation.current(), traceContext.capture());
+                    """, eventId, attemptId.toString(), eventType, payload,
+                    Timestamp.from(occurredAt), Correlation.current(), traceContext.capture());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Yêu cầu chấm Speaking không thể được ghi nhận.", exception);
         }

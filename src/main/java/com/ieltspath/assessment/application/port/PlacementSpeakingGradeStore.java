@@ -2,6 +2,7 @@ package com.ieltspath.assessment.application.port;
 
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,7 +20,10 @@ public interface PlacementSpeakingGradeStore {
                  String failureCode) { }
 
     List<RecordingItem> recordings(UUID attemptId, UUID userId);
+    /** Queues the request to Learning and waits for its grade until the deadline; needs a transaction. */
     void enqueue(SpeakingGradingRequestedV1 event, Instant deadline);
+    /** The same with a request to grading-service. */
+    void enqueue(SpeakingGradeRequestedV1 event, Instant deadline);
     boolean complete(SpeakingGradingCompletedV1 event);
     Optional<Grade> find(UUID attemptId);
     /** Attempts whose Speaking grade is still pending past its deadline, oldest deadline first. Takes no lock. */

@@ -7,8 +7,8 @@ Assessment Service owns assessment attempts and their local assessment history. 
 The service currently supports:
 
 - creating attempts from a published Content package version, reading, submitting, expiring, and saving responses;
-- grading objective (`CHOICE`/`FILL`) attempts automatically at submit, and essays with the AI of
-  grading-service;
+- grading objective (`CHOICE`/`FILL`) attempts automatically at submit, and essays and recorded Speaking
+  answers with the AI of grading-service;
 - the learner result view and the human grading flow for everything else;
 - creating learner submissions and local grading job state;
 - creating video practice attempts.
@@ -18,8 +18,10 @@ The service currently supports:
 A `PLACEMENT` attempt is graded automatically when submitted. Listening and Reading use their answer specs and convert
 correct answers scaled to 40 questions to the existing IELTS bands. Writing uses graded submitted essays, with Task 2
 weighted twice as much as Task 1. An essay never submitted contributes 0; a submitted essay with no grade is omitted,
-and the result is marked partial. Speaking is omitted unless `assessment.placement.speaking-band` is configured; its
-default is unset. The overall band averages available skills, rounds to the nearest half band and is capped by the pool:
+and the result is marked partial. With `assessment.placement.speaking-grading.enabled` the recorded Speaking answers are
+graded together by the AI of grading-service and the result waits for that grade, at most ten minutes; an AI failure goes
+to an examiner. Without it Speaking is omitted unless `assessment.placement.speaking-band` is configured; its default is
+unset. The overall band averages available skills, rounds to the nearest half band and is capped by the pool:
 `BAND_0_3` at 3.0, `BAND_3_5` at 5.0, and `BAND_5_9` at 9.0. The completed result carries `pool`, `ceiling`,
 `reachedCeiling` and `partial`; see [placement-retake-v1](../../docs/contracts/placement-retake-v1.md).
 
@@ -95,6 +97,9 @@ deploy Access before Assessment. Full rules, errors and settings: [mock-exam-v1]
   answer once. A grading that failed, a reached daily quota, or an essay the grader cannot use creates a queued
   human-review job. `MOCK` Writing and
   Speaking are graded by AI when the exam ends (see "Mock exams").
+- **Speaking of a placement test or a mock exam:** all recordings of an attempt go to grading-service in one
+  `grading.speaking-requested.v1` request, and `SpeakingGradeCompletedListener` keeps the first answer. No answer
+  by the deadline counts as a grading that failed (TIMEOUT).
 - **Human:** other ungradable items are left for graders to complete through the endpoints below.
 - Submitting after the deadline (see "Deadline" above) commits `EXPIRED` and returns `409 ATTEMPT_EXPIRED`.
 
@@ -185,6 +190,7 @@ The service owns the `assessment_db` PostgreSQL database. Flyway migrations are 
 - `ASSESSMENT_OUTBOX_RELAY_ENABLED` (default `true`)
 - `ASSESSMENT_ESSAY_GRADING_STUCK_AFTER` (default `PT10M`) and `ASSESSMENT_ESSAY_GRADING_RESEND_LIMIT` (default `2`): how long a request without an answer waits, and how many times it is sent again before an examiner takes the essay.
 - `ASSESSMENT_GRADING_SERVICE_WRITING_ENABLED` (default `true` in the config repository): grading-service grades the essays of every test and must run too; Learning keeps the detailed grade the learner reads. `false` sends the essays to Learning's own grader instead. Essays already sent get their answer from where they were sent. Assessment has no LLM settings.
+- `ASSESSMENT_GRADING_SERVICE_SPEAKING_ENABLED` (default `true` in the config repository): the same for the recordings of placement tests and mock exams. `false` sends them to Learning, which then grades them itself. Requests already sent get their answer from where they were sent.
 
 The service imports configuration from Config Server and registers with Eureka using the shared project runtime configuration. Do not put credentials or JWT secret values in source or documentation.
 
