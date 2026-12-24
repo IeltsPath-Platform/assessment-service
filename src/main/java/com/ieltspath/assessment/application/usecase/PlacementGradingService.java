@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.application.port.TestExaminerReviewStore;
+import com.ieltspath.assessment.application.service.SpeakingGradingDelegation;
 import com.ieltspath.assessment.application.service.SystemExaminerReviews;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
@@ -28,7 +29,6 @@ import com.ieltspath.assessment.domain.service.PlacementBandCalculator;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.GradingJobStatus;
 import com.ieltspath.assessment.domain.vo.Skill;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -43,7 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.time.Instant;
+import java.time.Duration;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -53,6 +53,7 @@ import java.util.stream.Collectors;
 @Service
 public class PlacementGradingService {
     private static final String NO_FEEDBACK = "{}";
+    private static final Duration SPEAKING_TIMEOUT = Duration.ofMinutes(10);
 
     private final AssessmentAttemptRepository attempts;
     private final AttemptSectionRepository sections;
@@ -68,6 +69,7 @@ public class PlacementGradingService {
     private final Double speakingBand;
     private final BigDecimal defaultWritingBand;
     private final PlacementSpeakingGradeStore speakingGrades;
+    private final SpeakingGradingDelegation speakingDelegation;
     private final boolean speakingGradingEnabled;
     private final PlacementBandCeiling ceiling = new PlacementBandCeiling();
     private SystemExaminerReviews examinerReviews;
@@ -87,7 +89,7 @@ public class PlacementGradingService {
                                    AutoGradeAttemptService autoGrader, ObjectMapper json, SkillScoreRepository skillScores,
                                    @Value("${assessment.placement.speaking-band:#{null}}") Double speakingBand,
                                    @Value("${assessment.placement.default-writing-band:5.5}") double defaultWritingBand,
-                                   PlacementSpeakingGradeStore speakingGrades,
+                                   PlacementSpeakingGradeStore speakingGrades, SpeakingGradingDelegation speakingDelegation,
                                    @Value("${assessment.placement.speaking-grading.enabled:false}") boolean speakingGradingEnabled) {
         this.attempts = attempts;
         this.sections = sections;
@@ -103,6 +105,7 @@ public class PlacementGradingService {
         this.speakingBand = speakingBand;
         this.defaultWritingBand = BigDecimal.valueOf(defaultWritingBand);
         this.speakingGrades = speakingGrades;
+        this.speakingDelegation = speakingDelegation;
         this.speakingGradingEnabled = speakingGradingEnabled;
     }
 
@@ -114,7 +117,7 @@ public class PlacementGradingService {
                                    AutoGradeAttemptService autoGrader, ObjectMapper json, SkillScoreRepository skillScores,
                                    Double speakingBand, double defaultWritingBand) {
         this(attempts, sections, attemptItems, responses, results, itemResults, completer, jobs, autoGrader, json,
-                skillScores, speakingBand, defaultWritingBand, null, false);
+                skillScores, speakingBand, defaultWritingBand, null, null, false);
     }
 
     public boolean handles(UUID attemptId) {
@@ -130,17 +133,11 @@ public class PlacementGradingService {
                         .filter(AnswerSnapshot::gradableEssay).isPresent())
                 .map(AttemptItem::id).toList();
         Map<UUID, UUID> submitted = jobs.submittedEssays(essayItems);
-        boolean speakingRequested = speakingGradingEnabled && speakingGrades != null
-                && !speakingGrades.recordings(attempt.getId(), attempt.getUserId()).isEmpty();
-        if (speakingRequested) {
-            var recordings = speakingGrades.recordings(attempt.getId(), attempt.getUserId()).stream()
-                    .map(item -> new SpeakingGradingRequestedV1.Item(item.attemptItemId(), item.partNo(),
-                            item.questionNo(), item.question(), item.objectKey())).toList();
-            var event = new SpeakingGradingRequestedV1(UUID.randomUUID(), SpeakingGradingRequestedV1.EVENT_TYPE,
-                    Instant.now(), SpeakingGradingRequestedV1.SOURCE,
-                    new SpeakingGradingRequestedV1.Data(attempt.getId(), attempt.getUserId(), recordings));
-            speakingGrades.enqueue(event, Instant.now().plusSeconds(600));
-        }
+        var recordings = speakingGradingEnabled && speakingGrades != null
+                ? speakingGrades.recordings(attempt.getId(), attempt.getUserId())
+                : List.<PlacementSpeakingGradeStore.RecordingItem>of();
+        boolean speakingRequested = !recordings.isEmpty();
+        if (speakingRequested) speakingDelegation.delegate(attempt, recordings, SPEAKING_TIMEOUT);
         if (submitted.isEmpty() && !speakingRequested) {
             finish(attempt, items, Map.of(), Set.of(), null);
             return;

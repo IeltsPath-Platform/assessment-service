@@ -6,6 +6,7 @@ import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.application.port.MockExaminerStore;
 import com.ieltspath.assessment.application.service.EssayGradingDelegation;
+import com.ieltspath.assessment.application.service.SpeakingGradingDelegation;
 import com.ieltspath.assessment.application.service.SystemExaminerReviews;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
@@ -30,13 +31,13 @@ import com.ieltspath.assessment.domain.vo.GradingJobStatus;
 import com.ieltspath.assessment.domain.vo.GradingSource;
 import com.ieltspath.assessment.domain.vo.Skill;
 import com.ieltspath.assessment.domain.vo.SubmissionStatus;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -49,7 +50,7 @@ import java.util.stream.Collectors;
 
 /**
  * The Writing and Speaking of a submitted mock exam. {@link #onSubmit} sends the essays and the recordings the learner
- * handed in (or, for an essay that was not handed in, its last saved draft) to Learning for AI grading; {@link #completeIfGraded} runs after each answer and, once nothing is waiting,
+ * handed in (or, for an essay that was not handed in, its last saved draft) for AI grading; {@link #completeIfGraded} runs after each answer and, once nothing is waiting,
  * adds the two skills to the draft result {@link MockExamGradingService} began, sets the overall band and completes it.
  *
  * <p>A part left empty is band 0 without an AI call. A part that was handed in but could not be graded leaves its skill
@@ -70,6 +71,7 @@ public class MockExamAiGrading {
     private final AssessmentResultCompleter completer;
     private final GateEssayJobStore jobs;
     private final PlacementSpeakingGradeStore speakingGrades;
+    private final SpeakingGradingDelegation speakingDelegation;
     private final EssayGradingDelegation essayDelegation;
     private final AttemptResponseRepository responses;
     private final LearnerSubmissionRepository submissions;
@@ -88,7 +90,8 @@ public class MockExamAiGrading {
                              AttemptItemRepository attemptItems, AssessmentResultRepository results,
                              ItemResultRepository itemResults, SkillScoreRepository skillScores,
                              AssessmentResultCompleter completer, GateEssayJobStore jobs,
-                             PlacementSpeakingGradeStore speakingGrades, EssayGradingDelegation essayDelegation,
+                             PlacementSpeakingGradeStore speakingGrades, SpeakingGradingDelegation speakingDelegation,
+                             EssayGradingDelegation essayDelegation,
                              AttemptResponseRepository responses, LearnerSubmissionRepository submissions,
                              ObjectMapper json,
                              @Value("${assessment.mock.speaking-timeout-seconds:600}") long speakingTimeoutSeconds) {
@@ -103,6 +106,7 @@ public class MockExamAiGrading {
         this.completer = completer;
         this.jobs = jobs;
         this.speakingGrades = speakingGrades;
+        this.speakingDelegation = speakingDelegation;
         this.essayDelegation = essayDelegation;
         this.json = json;
         this.speakingTimeoutSeconds = speakingTimeoutSeconds;
@@ -122,13 +126,7 @@ public class MockExamAiGrading {
         Map<UUID, UUID> submitted = withSavedDrafts(attempt, essayItems, jobs.submittedEssays(essayItems));
         var recordings = speakingGrades.recordings(attempt.getId(), attempt.getUserId());
         if (!recordings.isEmpty()) {
-            Instant now = Instant.now();
-            var items = recordings.stream().map(item -> new SpeakingGradingRequestedV1.Item(item.attemptItemId(),
-                    item.partNo(), item.questionNo(), item.question(), item.objectKey())).toList();
-            speakingGrades.enqueue(new SpeakingGradingRequestedV1(UUID.randomUUID(), SpeakingGradingRequestedV1.EVENT_TYPE,
-                    now, SpeakingGradingRequestedV1.SOURCE,
-                    new SpeakingGradingRequestedV1.Data(attempt.getId(), attempt.getUserId(), items)),
-                    now.plusSeconds(speakingTimeoutSeconds));
+            speakingDelegation.delegate(attempt, recordings, Duration.ofSeconds(speakingTimeoutSeconds));
         }
         if (!submitted.isEmpty()) {
             jobs.enqueueAi(submitted, attempt.getUserId());

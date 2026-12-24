@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.application.service.EssayGradingDelegation;
+import com.ieltspath.assessment.application.service.SpeakingGradingDelegation;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
 import com.ieltspath.assessment.domain.entity.AttemptItem;
@@ -27,6 +28,7 @@ import com.ieltspath.assessment.domain.vo.AttemptStatus;
 import com.ieltspath.assessment.domain.vo.AttemptType;
 import com.ieltspath.assessment.domain.vo.GradingSource;
 import com.ieltspath.assessment.domain.vo.Skill;
+import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -101,7 +103,7 @@ class MockExamAiGradingTest {
         submissions = mock(LearnerSubmissionRepository.class);
         when(submissions.save(any())).thenAnswer(call -> call.getArgument(0));
         grading = new MockExamAiGrading(attempts, sections, attemptItems, results, itemResults, skillScores, completer,
-                jobs, speakingGrades, delegation, responses, submissions, new ObjectMapper(), 600);
+                jobs, speakingGrades, new SpeakingGradingDelegation(speakingGrades, false), delegation, responses, submissions, new ObjectMapper(), 600);
     }
 
     @Test
@@ -209,7 +211,7 @@ class MockExamAiGradingTest {
 
         verify(jobs).enqueueAi(any(), any());
         verify(delegation).delegate(attempt);
-        verify(speakingGrades).enqueue(any(), any());
+        verify(speakingGrades).enqueue(any(SpeakingGradingRequestedV1.class), any());
         verify(completer, never()).complete(any(), any(), any(), any());
     }
 

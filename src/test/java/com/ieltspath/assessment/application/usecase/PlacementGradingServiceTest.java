@@ -1,6 +1,7 @@
 package com.ieltspath.assessment.application.usecase;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ieltspath.assessment.application.service.SpeakingGradingDelegation;
 import com.ieltspath.assessment.application.port.GateEssayJobStore;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
@@ -432,7 +433,8 @@ class PlacementGradingServiceTest {
 
     private PlacementGradingService service(Double configuredSpeakingBand,PlacementSpeakingGradeStore store,boolean enabled) {
         return new PlacementGradingService(attempts,sections,attemptItems,responses,results,itemResults,completer,jobs,
-                autoGrader,new ObjectMapper(),skillScores,configuredSpeakingBand,5.5,store,enabled);
+                autoGrader,new ObjectMapper(),skillScores,configuredSpeakingBand,5.5,store,
+                store == null ? null : new SpeakingGradingDelegation(store, false),enabled);
     }
 
     private AttemptItem item(String skill, String answerSnapshot) {
