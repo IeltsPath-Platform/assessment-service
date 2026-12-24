@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   service:
-    uses: hieult-dev/backend/.github/workflows/service-ci.yml@dev
+    uses: IeltsPath-Platform/backend/.github/workflows/service-ci.yml@dev
     with:
       service: assessment-service
       frame-ref: ${{ inputs.frame-ref }}
