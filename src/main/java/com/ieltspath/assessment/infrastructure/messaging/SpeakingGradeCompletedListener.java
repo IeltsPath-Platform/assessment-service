@@ -56,7 +56,7 @@ public class SpeakingGradeCompletedListener {
         try {
             if (!deletedUsers.isDeleted(answer.data().userId())) {
                 // The first answer is kept. The attempt is completed either way: the last try may have stopped in between.
-                grades.complete(SpeakingGradeContract.toResult(answer));
+                grades.complete(answer.eventId(), answer.occurredAt(), SpeakingGradeContract.toResult(answer));
                 grading.completeIfGraded(answer.data().subjectId());
             }
             channel.basicAck(tag, false);

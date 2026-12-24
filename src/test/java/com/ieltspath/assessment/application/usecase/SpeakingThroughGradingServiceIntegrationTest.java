@@ -14,7 +14,6 @@ import com.ieltspath.assessment.domain.vo.AttemptChannel;
 import com.ieltspath.assessment.domain.vo.AttemptMode;
 import com.ieltspath.assessment.infrastructure.messaging.SpeakingGradeCompletedMessagingConfig;
 import com.ieltspath.events.assessment.AssessmentMessaging;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.ieltspath.events.grading.GradingMessaging;
 import com.ieltspath.events.grading.SpeakingGradeCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
@@ -66,7 +65,7 @@ import static org.mockito.Mockito.when;
         "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
         "app.auth.internal-jwt-issuer=urn:test:gateway", "app.outbox.relay.enabled=true",
         "assessment.placement.speaking-grading.enabled=true",
-        "assessment.grading-service.speaking-enabled=true", "assessment.grading-service.max-delivery-attempts=1"
+        "assessment.grading-service.max-delivery-attempts=1"
 })
 class SpeakingThroughGradingServiceIntegrationTest {
     private static final Duration WAIT = Duration.ofSeconds(20);
@@ -129,8 +128,6 @@ class SpeakingThroughGradingServiceIntegrationTest {
         assertTrue(data.overallBandRequired());
         assertEquals("Describe your hometown.", data.recordings().getFirst().question());
         assertTrue(data.recordings().getFirst().objectKey().startsWith("speaking/" + userId + "/"));
-        assertEquals(0, count("SELECT count(*) FROM outbox_events WHERE event_type = ? AND aggregate_id = ?",
-                SpeakingGradingRequestedV1.EVENT_TYPE, attempt.toString()), "Learning is not asked as well");
         assertEquals(0, results(attempt), "the Speaking is still being graded");
 
         var answer = graded(request, "6.5");

@@ -189,8 +189,9 @@ The service owns the `assessment_db` PostgreSQL database. Flyway migrations are 
 - `CONTENT_SERVICE_URL`
 - `ASSESSMENT_OUTBOX_RELAY_ENABLED` (default `true`)
 - `ASSESSMENT_ESSAY_GRADING_STUCK_AFTER` (default `PT10M`) and `ASSESSMENT_ESSAY_GRADING_RESEND_LIMIT` (default `2`): how long a request without an answer waits, and how many times it is sent again before an examiner takes the essay.
-- `ASSESSMENT_GRADING_SERVICE_WRITING_ENABLED` (default `true` in the config repository): grading-service grades the essays of every test and must run too; Learning keeps the detailed grade the learner reads. `false` sends the essays to Learning's own grader instead. Essays already sent get their answer from where they were sent. Assessment has no LLM settings.
-- `ASSESSMENT_GRADING_SERVICE_SPEAKING_ENABLED` (default `true` in the config repository): the same for the recordings of placement tests and mock exams. `false` sends them to Learning, which then grades them itself. Requests already sent get their answer from where they were sent.
+
+grading-service grades every essay and recording of the tests and must run too; Learning keeps the detailed grade the learner
+reads. Assessment has no LLM settings.
 
 The service imports configuration from Config Server and registers with Eureka using the shared project runtime configuration. Do not put credentials or JWT secret values in source or documentation.
 

@@ -1,14 +1,13 @@
 package com.ieltspath.assessment.application.port;
 
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Hands the queued essay jobs of an attempt to the AI grader (grading-service or Learning) and records what comes back. */
+/** Hands the queued essay jobs of an attempt to the AI grader (grading-service) and records what comes back. */
 public interface EssayGradingStore {
     record Essay(UUID jobId, UUID submissionId, UUID attemptItemId, UUID questionVersionId, String text,
                  String questionSnapshot, String answerSnapshot, List<UUID> knowledgePointIds) { }
@@ -19,13 +18,7 @@ public interface EssayGradingStore {
     /** The attempt's essays whose AI job is still waiting. */
     List<Essay> queued(UUID attemptId, UUID userId);
 
-    /**
-     * Marks the jobs of the event's essays as being graded, remembers the request they were sent in and records the
-     * event for publishing.
-     */
-    void delegate(EssayGradingRequestedV1 event, Instant now);
-
-    /** The same for the one essay of a request to grading-service. */
+    /** Marks the job of the essay as being graded, remembers its request and records the event for publishing. */
     void delegate(WritingGradingRequestedV1 event, Instant now);
 
     /**
@@ -38,7 +31,7 @@ public interface EssayGradingStore {
      * Completes the graded essays and returns the essays that could not be graded, still waiting for the caller to move
      * them on. An event already applied changes nothing.
      */
-    List<Ungraded> record(UUID eventId, EssayGradingCompletedV1.Data result, Instant now);
+    List<Ungraded> record(UUID eventId, EssayGradeResult result, Instant now);
 
     /**
      * Sends again, with the same request id, every request whose jobs have been waiting since before

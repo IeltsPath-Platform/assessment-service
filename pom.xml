@@ -25,11 +25,6 @@
         </dependency>
         <dependency>
             <groupId>com.ieltspath</groupId>
-            <artifactId>common-llm</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.ieltspath</groupId>
             <artifactId>common-resilience</artifactId>
             <version>${project.version}</version>
         </dependency>

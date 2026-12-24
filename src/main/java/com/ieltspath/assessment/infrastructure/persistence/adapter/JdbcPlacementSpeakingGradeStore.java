@@ -1,21 +1,17 @@
 package com.ieltspath.assessment.infrastructure.persistence.adapter;
 
+import com.ieltspath.assessment.application.result.SpeakingGradeResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.events.assessment.AssessmentMessaging;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -65,33 +61,21 @@ public class JdbcPlacementSpeakingGradeStore implements PlacementSpeakingGradeSt
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void enqueue(SpeakingGradingRequestedV1 event, Instant deadline) {
-        enqueue(event.data().attemptId(), event.data().userId(), event.eventId(), event.eventType(), event.occurredAt(),
-                event, deadline);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(SpeakingGradeRequestedV1 event, Instant deadline) {
-        enqueue(event.data().subjectId(), event.data().userId(), event.eventId(), event.eventType(), event.occurredAt(),
-                event, deadline);
-    }
-
-    private void enqueue(UUID attemptId, UUID userId, UUID eventId, String eventType, Instant occurredAt, Object event,
-                         Instant deadline) {
+        UUID attemptId = event.data().subjectId();
         try {
             String payload = json.writeValueAsString(event);
             jdbc.update("""
                     INSERT INTO placement_speaking_grades(attempt_id,user_id,status,deadline_at)
                     VALUES (?,?,'PENDING',?) ON CONFLICT (attempt_id) DO NOTHING
-                    """, attemptId, userId, Timestamp.from(deadline));
+                    """, attemptId, event.data().userId(), Timestamp.from(deadline));
             jdbc.update("""
                     INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload,created_at,
                                               correlation_id,trace_context)
                     VALUES (?,'PlacementSpeakingGrade',?,?,CAST(? AS JSONB),?,?,?)
                     ON CONFLICT (id) DO NOTHING
-                    """, eventId, attemptId.toString(), eventType, payload,
-                    Timestamp.from(occurredAt), Correlation.current(), traceContext.capture());
+                    """, event.eventId(), attemptId.toString(), event.eventType(), payload,
+                    Timestamp.from(event.occurredAt()), Correlation.current(), traceContext.capture());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Yêu cầu chấm Speaking không thể được ghi nhận.", exception);
         }
@@ -99,23 +83,22 @@ public class JdbcPlacementSpeakingGradeStore implements PlacementSpeakingGradeSt
 
     @Override
     @Transactional
-    public boolean complete(SpeakingGradingCompletedV1 event) {
+    public boolean complete(UUID eventId, Instant gradedAt, SpeakingGradeResult result) {
         int inserted = jdbc.update("""
                 INSERT INTO consumed_speaking_grading_events(event_id,attempt_id) VALUES (?,?)
                 ON CONFLICT DO NOTHING
-                """, event.eventId(), event.data().attemptId());
+                """, eventId, result.attemptId());
         if (inserted == 0) return false;
-        var data = event.data();
         String feedback;
-        try { feedback = json.writeValueAsString(data); }
+        try { feedback = json.writeValueAsString(result); }
         catch (JsonProcessingException exception) { throw new IllegalStateException("Kết quả chấm Speaking không hợp lệ.", exception); }
         return jdbc.update("""
                 UPDATE placement_speaking_grades
                 SET status=?,band=?,feedback=CAST(? AS JSONB),rubric_code=?,rubric_version=?,failure_code=?,
                     completed_at=?,updated_at=CURRENT_TIMESTAMP
                 WHERE attempt_id=? AND user_id=? AND status='PENDING'
-                """, data.status(), data.band(), feedback, data.rubricCode(), data.rubricVersion(), data.failureCode(),
-                Timestamp.from(event.occurredAt()), data.attemptId(), data.userId()) == 1;
+                """, result.status(), result.band(), feedback, result.rubricCode(), result.rubricVersion(), result.failureCode(),
+                Timestamp.from(gradedAt), result.attemptId(), result.userId()) == 1;
     }
 
     @Override

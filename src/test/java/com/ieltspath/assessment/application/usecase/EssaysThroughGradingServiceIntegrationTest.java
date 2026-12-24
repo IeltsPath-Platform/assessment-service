@@ -18,7 +18,6 @@ import com.ieltspath.assessment.domain.vo.Skill;
 import com.ieltspath.assessment.infrastructure.messaging.WritingGradingCompletedMessagingConfig;
 import com.ieltspath.events.assessment.AssessmentCompletedV2;
 import com.ieltspath.events.assessment.AssessmentMessaging;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.events.grading.GradingMessaging;
 import com.ieltspath.events.grading.WritingGradeV1;
 import com.ieltspath.events.grading.WritingGradingCompletedV1;
@@ -72,7 +71,7 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(properties = {
         "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
         "app.auth.internal-jwt-issuer=urn:test:gateway", "app.outbox.relay.enabled=true",
-        "assessment.grading-service.writing-enabled=true", "assessment.grading-service.max-delivery-attempts=1"
+        "assessment.grading-service.max-delivery-attempts=1"
 })
 class EssaysThroughGradingServiceIntegrationTest {
     private static final Duration WAIT = Duration.ofSeconds(20);
@@ -139,8 +138,6 @@ class EssaysThroughGradingServiceIntegrationTest {
             requests.put(request.data().subjectId(), request);
         }
         assertEquals(java.util.Set.copyOf(items), requests.keySet());
-        assertEquals(0, count("SELECT count(*) FROM outbox_events WHERE event_type = ? AND aggregate_id = ?",
-                EssayGradingRequestedV1.EVENT_TYPE, attempt.toString()), "Learning is not asked as well");
         var first = requests.get(items.get(0));
         assertEquals("assessment", first.data().requester());
         assertEquals(attempt, first.data().groupId());

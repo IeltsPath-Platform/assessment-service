@@ -1,11 +1,11 @@
 package com.ieltspath.assessment.application.service;
 
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.ieltspath.events.grading.WritingGradeV1;
 import com.ieltspath.events.grading.WritingGradingCompletedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -23,13 +23,17 @@ public final class WritingGradingContract {
 
     private WritingGradingContract() { }
 
+    /** A handed-in essay with what the grader needs to know about its question. */
+    record Essay(UUID attemptItemId, UUID questionVersionId, String stem, String task, Integer minWords, BigDecimal passBand,
+                 String chartFacts, List<UUID> knowledgePointIds, String text) { }
+
     /** grading-service refuses anything else without an answer, so the essay would only wait for nothing. */
-    static boolean accepts(EssayGradingRequestedV1.Item essay) {
-        return TASKS.contains(essay.task()) && essay.essayText() != null && !essay.essayText().isBlank()
-                && essay.essayText().length() <= WritingGradingRequestedV1.MAX_ESSAY_CHARS;
+    static boolean accepts(Essay essay) {
+        return TASKS.contains(essay.task()) && essay.text() != null && !essay.text().isBlank()
+                && essay.text().length() <= WritingGradingRequestedV1.MAX_ESSAY_CHARS;
     }
 
-    static WritingGradingRequestedV1 toRequest(UUID attemptId, UUID userId, EssayGradingRequestedV1.Item essay,
+    static WritingGradingRequestedV1 toRequest(UUID attemptId, UUID userId, Essay essay,
                                                boolean countsAgainstDailyLimit, Instant now) {
         return new WritingGradingRequestedV1(UUID.randomUUID(), WritingGradingRequestedV1.EVENT_TYPE, now, SOURCE,
                 new WritingGradingRequestedV1.Data(REQUESTER, essay.attemptItemId(), attemptId, userId,
@@ -37,25 +41,25 @@ public final class WritingGradingContract {
                         new WritingGradingRequestedV1.Prompt(essay.questionVersionId(), essay.stem(), essay.task(),
                                 essay.minWords(), null, essay.passBand(), essay.chartFacts(), essay.knowledgePointIds(),
                                 null, List.of()),
-                        essay.essayText()));
+                        essay.text()));
     }
 
     /** What Assessment keeps of a grade: the band and a short comment per criterion. Learning keeps the full detail. */
-    public static EssayGradingCompletedV1.Data toResult(WritingGradingCompletedV1.Data answer) {
-        return new EssayGradingCompletedV1.Data(answer.groupId(), answer.userId(), List.of(item(answer)));
+    public static EssayGradeResult toResult(WritingGradingCompletedV1.Data answer) {
+        return new EssayGradeResult(answer.groupId(), answer.userId(), List.of(item(answer)));
     }
 
-    private static EssayGradingCompletedV1.Item item(WritingGradingCompletedV1.Data answer) {
+    private static EssayGradeResult.Item item(WritingGradingCompletedV1.Data answer) {
         WritingGradeV1 grade = WritingGradingCompletedV1.GRADED.equals(answer.status()) ? answer.grade() : null;
         if (grade == null || grade.overallBand() == null) {
-            return new EssayGradingCompletedV1.Item(answer.subjectId(), EssayGradingCompletedV1.FAILED, null, null,
+            return new EssayGradeResult.Item(answer.subjectId(), EssayGradeResult.FAILED, null, null,
                     List.of(), List.of(), null, answer.failureCode() == null ? NOT_GRADED : answer.failureCode());
         }
-        var criteria = list(grade.criteria()).stream().map(criterion -> new EssayGradingCompletedV1.Criterion(
+        var criteria = list(grade.criteria()).stream().map(criterion -> new EssayGradeResult.Criterion(
                 criterion.code(), criterion.band(), Stream.concat(list(criterion.strengths()).stream(),
                 list(criterion.improvements()).stream()).collect(Collectors.joining(" ")))).toList();
         var focus = list(grade.priorities()).stream().map(WritingGradeV1.Priority::title).toList();
-        return new EssayGradingCompletedV1.Item(answer.subjectId(), EssayGradingCompletedV1.GRADED, grade.overallBand(),
+        return new EssayGradeResult.Item(answer.subjectId(), EssayGradeResult.GRADED, grade.overallBand(),
                 grade.summary(), criteria, focus, answer.promptVersion(), null);
     }
 

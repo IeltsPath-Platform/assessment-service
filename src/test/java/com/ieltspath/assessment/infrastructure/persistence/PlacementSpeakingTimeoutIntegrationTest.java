@@ -1,12 +1,12 @@
 package com.ieltspath.assessment.infrastructure.persistence;
 
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
+import com.ieltspath.assessment.application.result.SpeakingGradeResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.infrastructure.persistence.adapter.JdbcPlacementSpeakingGradeStore;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -41,10 +41,7 @@ class PlacementSpeakingTimeoutIntegrationTest {
         jdbc.update("INSERT INTO assessment_attempts(id,user_id,package_version_id,attempt_type,mode,channel,status) VALUES(?,?,?,'PLACEMENT','STANDARD','WEB','SUBMITTED')",
                 attempt,user,UUID.randomUUID());
         Instant now=Instant.now();
-        var request=new SpeakingGradingRequestedV1(UUID.randomUUID(),SpeakingGradingRequestedV1.EVENT_TYPE,now,
-                SpeakingGradingRequestedV1.SOURCE,new SpeakingGradingRequestedV1.Data(attempt,user,
-                List.of(new SpeakingGradingRequestedV1.Item(UUID.randomUUID(),1,1,"Question","speaking/"+user+"/one.wav"))));
-        grades.enqueue(request,now.minusSeconds(1));
+        grades.enqueue(request(attempt,user,now),now.minusSeconds(1));
 
         assertEquals(List.of(attempt),grades.expiredPending(now,50));
         assertFalse(grades.failExpired(attempt,now.minusSeconds(60)));
@@ -59,16 +56,36 @@ class PlacementSpeakingTimeoutIntegrationTest {
         jdbc.update("INSERT INTO assessment_attempts(id,user_id,package_version_id,attempt_type,mode,channel,status) VALUES(?,?,?,'PLACEMENT','STANDARD','WEB','SUBMITTED')",
                 attempt,user,UUID.randomUUID());
         Instant now=Instant.now();
-        var request=new SpeakingGradingRequestedV1(UUID.randomUUID(),SpeakingGradingRequestedV1.EVENT_TYPE,now,
-                SpeakingGradingRequestedV1.SOURCE,new SpeakingGradingRequestedV1.Data(attempt,user,
-                List.of(new SpeakingGradingRequestedV1.Item(UUID.randomUUID(),1,1,"Question","speaking/"+user+"/one.wav"))));
-        grades.enqueue(request,now.plusSeconds(600));
-        var completed=new SpeakingGradingCompletedV1(UUID.randomUUID(),SpeakingGradingCompletedV1.EVENT_TYPE,now,
-                SpeakingGradingCompletedV1.SOURCE,new SpeakingGradingCompletedV1.Data(attempt,user,"GRADED",
-                new java.math.BigDecimal("6.5"),List.of(),"Nhận xét.","SPEAKING",1,null));
+        grades.enqueue(request(attempt,user,now),now.plusSeconds(600));
+        UUID event=UUID.randomUUID();
+        var result=new SpeakingGradeResult(attempt,user,"GRADED",new java.math.BigDecimal("6.5"),List.of(),"Nhận xét.",
+                "SPEAKING",1,null);
 
-        assertTrue(grades.complete(completed));
-        assertFalse(grades.complete(completed));
+        assertTrue(grades.complete(event,now,result));
+        assertFalse(grades.complete(event,now,result));
         assertEquals("GRADED",grades.find(attempt).orElseThrow().status());
+    }
+
+    /** Learners and examiners read the stored feedback by these names. */
+    @Test void theGradeIsStoredUnderTheNamesItsReadersKnow() throws Exception {
+        UUID attempt=UUID.randomUUID(),user=UUID.randomUUID();
+        jdbc.update("INSERT INTO assessment_attempts(id,user_id,package_version_id,attempt_type,mode,channel,status) VALUES(?,?,?,'PLACEMENT','STANDARD','WEB','SUBMITTED')",
+                attempt,user,UUID.randomUUID());
+        Instant now=Instant.now();
+        grades.enqueue(request(attempt,user,now),now.plusSeconds(600));
+        grades.complete(UUID.randomUUID(),now,new SpeakingGradeResult(attempt,user,"GRADED",new java.math.BigDecimal("6.5"),
+                List.of(new SpeakingGradeResult.Criterion("FC",new java.math.BigDecimal("6.0"),"Fluent.")),"Fair.","SPEAKING",1,null));
+
+        var json=new ObjectMapper();
+        assertEquals(json.readTree("""
+                {"attempt_id":"%s","user_id":"%s","status":"GRADED","band":6.5,"criteria":[{"code":"FC","band":6.0,
+                 "comment":"Fluent."}],"summary":"Fair.","rubric_code":"SPEAKING","rubric_version":1,"failure_code":null}
+                """.formatted(attempt,user)),json.readTree(grades.find(attempt).orElseThrow().feedback()));
+    }
+
+    private static SpeakingGradeRequestedV1 request(UUID attempt,UUID user,Instant now) {
+        return new SpeakingGradeRequestedV1(UUID.randomUUID(),SpeakingGradeRequestedV1.EVENT_TYPE,now,"assessment-service",
+                new SpeakingGradeRequestedV1.Data("assessment",attempt,attempt,user,SpeakingGradeRequestedV1.PART,true,
+                        List.of(new SpeakingGradeRequestedV1.Recording(1,1,"Question","speaking/"+user+"/one.wav")),null,List.of()));
     }
 }

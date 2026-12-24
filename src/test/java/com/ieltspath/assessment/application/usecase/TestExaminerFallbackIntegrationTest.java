@@ -1,5 +1,6 @@
 package com.ieltspath.assessment.application.usecase;
 
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ieltspath.assessment.application.command.*;
 import com.ieltspath.assessment.application.port.ContentPackageProvider;
@@ -30,7 +31,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
     @ParameterizedTest @ValueSource(strings = {"TOPIC_TEST", "PRACTICE_TEST"})
     void failedEssayCreatesSharedReviewAndPartialResultWithoutScoringThePendingItem(String type) throws Exception {
         Gate gate = gate(type, 1, true, true);
-        learningFails(gate.attempt(), "NOT_CONFIGURED");
+        aiFails(gate.attempt(), "NOT_CONFIGURED");
         assertEquals(1, reviewJobs(gate.attempt()).size());
         assertEquals(0, count("SELECT count(*) FROM grading_jobs j JOIN learner_submissions l ON l.id=j.submission_id "
                 + "WHERE l.attempt_item_id=? AND j.grading_mode='HUMAN'", gate.essays().getFirst()));
@@ -52,7 +53,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
 
     @Test void essayOnlyPartialHasAnEmptyValidEventAndCanBeRead() throws Exception {
         Gate gate = gate("TOPIC_TEST", 1, false, true);
-        learningFails(gate.attempt(), "GRADING_FAILED");
+        aiFails(gate.attempt(), "GRADING_FAILED");
         assertTrue(event(gate.attempt(), 1).path("data").path("item_results").isEmpty());
         mvc.perform(get("/api/assessments/attempts/{id}/result", gate.attempt()).with(user(learner.toString()).roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.awaitingExaminer").value(true))
@@ -61,7 +62,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
 
     @Test void twoEssaysWaitForAllReviewsAndKeepTheOriginalCompletionTime() throws Exception {
         Gate gate = gate("TOPIC_TEST", 2, false, true);
-        learningFails(gate.attempt(), "DAILY_LIMIT_REACHED");
+        aiFails(gate.attempt(), "DAILY_LIMIT_REACHED");
         List<UUID> jobs = reviewJobs(gate.attempt());
         String completed = event(gate.attempt(), 1).path("data").path("completed_at").asText();
         finish(jobs.get(0), new BigDecimal("6.0"));
@@ -86,7 +87,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
 
     @Test void concurrentReviewCompletionCreatesOnlyOneFinalVersion() throws Exception {
         Gate gate = gate("TOPIC_TEST", 2, false, true);
-        learningFails(gate.attempt(), "NOT_CONFIGURED");
+        aiFails(gate.attempt(), "NOT_CONFIGURED");
         List<UUID> jobs = reviewJobs(gate.attempt());
         for (UUID job : jobs) claim(job);
         var ready = new CountDownLatch(2);
@@ -114,7 +115,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
         mvc.perform(post("/api/assessments/attempts").with(user(learner.toString()).roles("CUSTOMER"))
                         .contentType("application/json").content(startBody))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.details.code").value("COURSE_TEST_PENDING"));
-        learningFails(gate.attempt(), "NOT_CONFIGURED");
+        aiFails(gate.attempt(), "NOT_CONFIGURED");
         assertEquals(0, events(gate.attempt()));
         finish(reviewJobs(gate.attempt()).getFirst(), new BigDecimal("6.5"));
         assertEquals(1, events(gate.attempt()));
@@ -129,15 +130,15 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
         assertEquals(0.0, event(gate.attempt(), 1).path("data").path("item_results").get(0).path("score").asDouble());
     }
 
-    @Test void repeatedLearningFailureCreatesOneReviewAndOnePartialVersion() {
+    @Test void repeatedGraderFailureCreatesOneReviewAndOnePartialVersion() {
         Gate gate = gate("TOPIC_TEST", 1, false, true);
         UUID message = UUID.randomUUID();
-        var data = new com.ieltspath.events.assessment.EssayGradingCompletedV1.Data(gate.attempt(), learner, List.of(
-                new com.ieltspath.events.assessment.EssayGradingCompletedV1.Item(gate.essays().getFirst(), "FAILED", null,
+        var data = new EssayGradeResult(gate.attempt(), learner, List.of(
+                new EssayGradeResult.Item(gate.essays().getFirst(), "FAILED", null,
                         null, List.of(), List.of(), null, "GRADING_FAILED")));
-        learningResults.apply(message, data);
-        learningResults.apply(message, data);
-        learningResults.apply(UUID.randomUUID(), data);
+        gradingResults.apply(message, data);
+        gradingResults.apply(message, data);
+        gradingResults.apply(UUID.randomUUID(), data);
         assertEquals(1, reviewJobs(gate.attempt()).size());
         assertEquals(1, events(gate.attempt()));
     }
@@ -149,7 +150,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
                 "Another essay submitted later.", null, "later-" + gate.attempt()));
         assertEquals(source, jdbc.queryForObject("SELECT h.source_submission_id FROM human_review_submissions h JOIN test_examiner_reviews t ON t.review_submission_id=h.id WHERE t.attempt_id=?", UUID.class, gate.attempt()));
         finish(reviewJobs(gate.attempt()).getFirst(), new BigDecimal("5.0"));
-        learningGrades(gate.attempt(), new BigDecimal("8.0"), "Bản xem trước.", List.of(), List.of());
+        aiGrades(gate.attempt(), new BigDecimal("8.0"), "Bản xem trước.", List.of(), List.of());
         assertEquals(1, events(gate.attempt()));
         assertEquals(0.0, event(gate.attempt(), 1).path("data").path("item_results").get(0).path("score").asDouble());
         assertEquals(new BigDecimal("5.0"), jdbc.queryForObject("SELECT examiner_band FROM essay_grade_comparisons WHERE submission_id=?", BigDecimal.class, source));
@@ -158,7 +159,7 @@ class TestExaminerFallbackIntegrationTest extends ExaminerIntegrationSupport {
 
     @Test void pendingResultsStillRequireOwnershipAndPracticeKeepsSolutions() throws Exception {
         Gate gate = gate("PRACTICE_TEST", 1, true, true);
-        learningFails(gate.attempt(), "NOT_CONFIGURED");
+        aiFails(gate.attempt(), "NOT_CONFIGURED");
         mvc.perform(get("/api/assessments/attempts/{id}/result", gate.attempt()).with(user(UUID.randomUUID().toString()).roles("CUSTOMER")))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.details.code").doesNotExist());
         mvc.perform(get("/api/assessments/attempts/{id}/result", gate.attempt()).with(user(learner.toString()).roles("CUSTOMER")))

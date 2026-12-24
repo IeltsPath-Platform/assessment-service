@@ -1,5 +1,7 @@
 package com.ieltspath.assessment.application.usecase;
 
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.ieltspath.assessment.application.command.CreateLearnerSubmissionCommand;
 import com.ieltspath.assessment.application.command.StartAssessmentAttemptCommand;
 import com.ieltspath.assessment.application.command.SubmitAssessmentAttemptCommand;
@@ -9,7 +11,6 @@ import com.ieltspath.assessment.application.port.ContentPackageProvider.Knowledg
 import com.ieltspath.assessment.application.port.ContentPackageProvider.Option;
 import com.ieltspath.assessment.application.port.ContentPackageProvider.PackageVersion;
 import com.ieltspath.assessment.application.port.ContentPackageProvider.Section;
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.assessment.domain.vo.AttemptChannel;
 import com.ieltspath.assessment.domain.vo.AttemptMode;
 import com.ieltspath.assessment.domain.vo.Skill;
@@ -64,7 +65,7 @@ class GateEssayGradingIntegrationTest {
     @Autowired StartAssessmentAttemptUseCase start;
     @Autowired CreateLearnerSubmissionUseCase createSubmission;
     @Autowired SubmitAssessmentAttemptUseCase submit;
-    @Autowired ApplyEssayGradingResultUseCase learningResults;
+    @Autowired ApplyEssayGradingResultUseCase gradingResults;
     @Autowired ResendSilentEssayGradingUseCase resend;
     @Autowired JdbcTemplate jdbc;
 
@@ -86,7 +87,7 @@ class GateEssayGradingIntegrationTest {
                 "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?)", String.class, itemId));
         assertEquals("PROCESSING", jdbc.queryForObject("SELECT status FROM grading_jobs WHERE submission_id IN " +
                 "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?)", String.class, itemId));
-        assertEquals(1, requests(attemptId), "Learning was asked once");
+        assertEquals(1, requests(attemptId), "the grader was asked once");
         assertEquals(0, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ?", attemptId));
         assertEquals(0, count("""
                 SELECT count(*) FROM outbox_events o
@@ -94,7 +95,7 @@ class GateEssayGradingIntegrationTest {
                   AND o.aggregate_id IN (SELECT id::text FROM assessment_results WHERE attempt_id = ?)
                 """, attemptId));
 
-        learningReplies(attemptId, itemId, EssayGradingCompletedV1.GRADED, new BigDecimal("6.0"), "Bài viết rõ ý.", null);
+        graderReplies(attemptId, itemId, EssayGradeResult.GRADED, new BigDecimal("6.0"), "Bài viết rõ ý.", null);
 
         assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM grading_jobs WHERE submission_id IN " +
                 "(SELECT id FROM learner_submissions WHERE attempt_item_id = ?)", String.class, itemId));
@@ -116,7 +117,7 @@ class GateEssayGradingIntegrationTest {
         createSubmission.execute(new CreateLearnerSubmissionCommand(userId, itemId, "{}", Skill.WRITING,
                 "Submitted essay", null, "gate-essay-failure-" + attemptId));
         submit.execute(new SubmitAssessmentAttemptCommand(userId, attemptId));
-        learningReplies(attemptId, itemId, EssayGradingCompletedV1.FAILED, null, null, "GRADING_FAILED");
+        graderReplies(attemptId, itemId, EssayGradeResult.FAILED, null, null, "GRADING_FAILED");
         // A course test already has its examiner job for the course policy; the others get one with the failure reason.
         assertEquals("COURSE_TEST".equals(packageType) ? "COURSE_GATE_POLICY" : "LLM_FAILED", humanReason(itemId));
 
@@ -136,7 +137,7 @@ class GateEssayGradingIntegrationTest {
                 "Submitted essay", null, "gate-essay-limit-" + attemptId));
         submit.execute(new SubmitAssessmentAttemptCommand(userId, attemptId));
 
-        learningReplies(attemptId, itemId, EssayGradingCompletedV1.FAILED, null, null, "DAILY_LIMIT_REACHED");
+        graderReplies(attemptId, itemId, EssayGradeResult.FAILED, null, null, "DAILY_LIMIT_REACHED");
 
         assertEquals("LLM_QUOTA", humanReason(itemId));
         assertEquals("FAILED", aiStatus(itemId));
@@ -144,7 +145,7 @@ class GateEssayGradingIntegrationTest {
     }
 
     @Test
-    void aRequestLearningNeverAnswersIsSentAgainTwiceThenGoesToAnExaminer() {
+    void aRequestTheGraderNeverAnswersIsSentAgainTwiceThenGoesToAnExaminer() {
         UUID attemptId = startAttempt("TOPIC_TEST");
         UUID itemId = itemId(attemptId);
         createSubmission.execute(new CreateLearnerSubmissionCommand(userId, itemId, "{}", Skill.WRITING,
@@ -156,7 +157,7 @@ class GateEssayGradingIntegrationTest {
         waitedLongEnough(itemId);
         assertEquals(1, resend.run());
         assertEquals(2, requests(attemptId));
-        assertEquals(1, distinctRequestIds(attemptId), "Learning sees the same request id, so it applies it once");
+        assertEquals(1, distinctRequestIds(attemptId), "the grader sees the same request id, so it grades it once");
         assertEquals("PROCESSING", aiStatus(itemId));
 
         waitedLongEnough(itemId);
@@ -171,15 +172,15 @@ class GateEssayGradingIntegrationTest {
         assertEquals("LLM_FAILED", humanReason(itemId));
 
         // A late answer for a job that has moved on changes nothing.
-        learningResults.apply(UUID.randomUUID(), new EssayGradingCompletedV1.Data(attemptId, userId, List.of(
-                new EssayGradingCompletedV1.Item(itemId, EssayGradingCompletedV1.GRADED, new BigDecimal("6.0"), "Late",
+        gradingResults.apply(UUID.randomUUID(), new EssayGradeResult(attemptId, userId, List.of(
+                new EssayGradeResult.Item(itemId, EssayGradeResult.GRADED, new BigDecimal("6.0"), "Late",
                         List.of(), List.of(), "WT2@1+tplv3", null))));
         assertEquals("FAILED", aiStatus(itemId));
         assertEquals(1, count("SELECT count(*) FROM assessment_results WHERE attempt_id = ? AND partial=TRUE", attemptId));
     }
 
     @Test
-    void anEssayWithoutATaskCannotBeSentToLearningSoItGoesStraightToAnExaminer() {
+    void anEssayWithoutATaskCannotBeSentToTheGraderSoItGoesStraightToAnExaminer() {
         UUID attemptId = startAttempt("TOPIC_TEST", Map.of("type", "ESSAY", "minWords", 250, "passBand", 5.5));
         UUID itemId = itemId(attemptId);
         createSubmission.execute(new CreateLearnerSubmissionCommand(userId, itemId, "{}", Skill.WRITING,
@@ -192,10 +193,10 @@ class GateEssayGradingIntegrationTest {
         assertEquals("LLM_FAILED", humanReason(itemId));
     }
 
-    private void learningReplies(UUID attemptId, UUID itemId, String status, BigDecimal band, String summary,
+    private void graderReplies(UUID attemptId, UUID itemId, String status, BigDecimal band, String summary,
                                  String failureCode) {
-        learningResults.apply(UUID.randomUUID(), new EssayGradingCompletedV1.Data(attemptId, userId, List.of(
-                new EssayGradingCompletedV1.Item(itemId, status, band, summary, List.of(), List.of(),
+        gradingResults.apply(UUID.randomUUID(), new EssayGradeResult(attemptId, userId, List.of(
+                new EssayGradeResult.Item(itemId, status, band, summary, List.of(), List.of(),
                         band == null ? null : "WRITING_TASK_2@1+tplv3", failureCode))));
     }
 
@@ -206,13 +207,13 @@ class GateEssayGradingIntegrationTest {
     }
 
     private int requests(UUID attemptId) {
-        return count("SELECT count(*) FROM outbox_events WHERE event_type = 'EssayGradingRequested.v1' AND aggregate_id = ?",
-                attemptId.toString());
+        return count("SELECT count(*) FROM outbox_events WHERE event_type = ? AND aggregate_id = ?",
+                WritingGradingRequestedV1.EVENT_TYPE, attemptId.toString());
     }
 
     private int distinctRequestIds(UUID attemptId) {
-        return count("SELECT count(DISTINCT payload->>'event_id') FROM outbox_events WHERE event_type = " +
-                "'EssayGradingRequested.v1' AND aggregate_id = ?", attemptId.toString());
+        return count("SELECT count(DISTINCT payload->>'event_id') FROM outbox_events WHERE event_type = ? " +
+                "AND aggregate_id = ?", WritingGradingRequestedV1.EVENT_TYPE, attemptId.toString());
     }
 
     private String aiStatus(UUID itemId) {

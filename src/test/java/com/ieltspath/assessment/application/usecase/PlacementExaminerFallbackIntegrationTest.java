@@ -1,5 +1,8 @@
 package com.ieltspath.assessment.application.usecase;
 
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
+import com.ieltspath.assessment.application.result.SpeakingGradeResult;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ieltspath.assessment.application.command.*;
 import com.ieltspath.assessment.application.port.ContentPackageProvider;
@@ -7,8 +10,6 @@ import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore;
 import com.ieltspath.assessment.application.service.HumanReviewService;
 import com.ieltspath.assessment.domain.vo.*;
 import com.ieltspath.commonstorage.ObjectStorage;
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -40,9 +41,9 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
     @ParameterizedTest @org.junit.jupiter.params.provider.EnumSource(value=PlacementPool.class, names={"BAND_3_5","BAND_5_9"})
     void failedWritingPublishesTemporaryResultThenWeightedCappedTeacherResult(PlacementPool pool) throws Exception {
         Exam exam = exam(2, false, true, pool);
-        learningResults.apply(UUID.randomUUID(), new EssayGradingCompletedV1.Data(exam.attempt(), learner, List.of(
-                new EssayGradingCompletedV1.Item(exam.essays().getFirst(), "GRADED", new BigDecimal("3.0"), "AI comment", List.of(), List.of(), null, null),
-                new EssayGradingCompletedV1.Item(exam.essays().getLast(), "FAILED", null, null, List.of(), List.of(), null, "NOT_CONFIGURED"))));
+        gradingResults.apply(UUID.randomUUID(), new EssayGradeResult(exam.attempt(), learner, List.of(
+                new EssayGradeResult.Item(exam.essays().getFirst(), "GRADED", new BigDecimal("3.0"), "AI comment", List.of(), List.of(), null, null),
+                new EssayGradeResult.Item(exam.essays().getLast(), "FAILED", null, null, List.of(), List.of(), null, "NOT_CONFIGURED"))));
         JsonNode first = result(exam.attempt());
         assertEquals(List.of("WRITING"), json.convertValue(first.path("pendingExaminerSkills"), List.class));
         assertTrue(first.path("partial").asBoolean());
@@ -73,7 +74,7 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
 
     @Test void eachWholeSkillPublishesOnceWithoutLosingTheOtherTeachersBand() throws Exception {
         Exam exam = exam(2, true, true, PlacementPool.BAND_5_9);
-        learningFails(exam.attempt(), "DAILY_LIMIT_REACHED");
+        aiFails(exam.attempt(), "DAILY_LIMIT_REACHED");
         speakingFails(exam.attempt(), "TIMEOUT");
         assertEquals(1, versions(exam.attempt()));
         String completedAt = result(exam.attempt()).path("completedAt").asText();
@@ -149,17 +150,17 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
 
     @Test void explicitlyBlankEssayScoresZeroWithoutExaminerWork() throws Exception {
         Exam exam=exam(1,false,true,PlacementPool.BAND_5_9,"   ");
-        learningFails(exam.attempt(),"GRADING_FAILED");
+        aiFails(exam.attempt(),"GRADING_FAILED");
         assertTrue(jobs(exam.attempt(),"WRITING").isEmpty());
         JsonNode report=result(exam.attempt());
         assertFalse(report.path("partial").asBoolean());
         assertEquals(0.0,report.path("sections").get(1).path("essays").get(0).path("band").asDouble());
         assertFalse(report.path("sections").get(1).path("essays").get(0).path("submitted").asBoolean());
         assertEquals(0,count("SELECT count(*) FROM outbox_events WHERE event_type=? AND payload::text LIKE ?",
-                com.ieltspath.events.assessment.EssayGradingRequestedV1.EVENT_TYPE,"%"+exam.attempt()+"%"));
+                WritingGradingRequestedV1.EVENT_TYPE,"%"+exam.attempt()+"%"));
     }
 
-    @Test void whitespaceOnlyEssaysOfAnyKindAreNeverHandedToLearning() throws Exception {
+    @Test void whitespaceOnlyEssaysOfAnyKindAreNeverHandedToTheGrader() throws Exception {
         Exam exam=exam(2,false,true,PlacementPool.BAND_5_9);
         jdbc.update("UPDATE learner_submissions SET text_payload=? WHERE attempt_item_id=?"," \n\t \r\n ",exam.essays().getFirst());
         Map<UUID,UUID> found=essayJobs.submittedEssays(exam.essays());
@@ -200,14 +201,14 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
         // The attempt is already handed in, so a later answer is refused and never reaches the examiner.
         assertThrows(com.ieltspath.assessment.domain.exception.InvalidAssessmentStateException.class, () ->
                 submissions.execute(new CreateLearnerSubmissionCommand(learner,item,"{}",Skill.WRITING,"A later answer must not replace the submitted work.",null,"late-"+item)));
-        learningFails(exam.attempt(),"NOT_CONFIGURED");
+        aiFails(exam.attempt(),"NOT_CONFIGURED");
         assertEquals(frozen,jdbc.queryForObject("SELECT h.source_submission_id FROM human_review_submissions h JOIN test_examiner_reviews t ON t.review_submission_id=h.id WHERE t.attempt_id=?",UUID.class,exam.attempt()));
         assertEquals("A considered essay about public transport.",jdbc.queryForObject("SELECT h.essay_text FROM human_review_submissions h JOIN test_examiner_reviews t ON t.review_submission_id=h.id WHERE t.attempt_id=?",String.class,exam.attempt()));
     }
 
     @Test void concurrentWritingCompletionPublishesOneVersion() throws Exception {
         Exam exam=exam(2,false,true,PlacementPool.BAND_5_9);
-        learningFails(exam.attempt(),"NOT_CONFIGURED");
+        aiFails(exam.attempt(),"NOT_CONFIGURED");
         List<UUID> jobs=jobs(exam.attempt(),"WRITING");
         for(UUID job:jobs) claim(job);
         var ready=new java.util.concurrent.CountDownLatch(2);
@@ -258,8 +259,8 @@ class PlacementExaminerFallbackIntegrationTest extends ExaminerIntegrationSuppor
         return new Exam(attempt,writing);
     }
     private void speakingFails(UUID attempt,String code) {
-        speakingGrades.complete(new SpeakingGradingCompletedV1(UUID.randomUUID(),SpeakingGradingCompletedV1.EVENT_TYPE,Instant.now(),SpeakingGradingCompletedV1.SOURCE,
-                new SpeakingGradingCompletedV1.Data(attempt,learner,"FAILED",null,List.of(),null,null,null,code)));
+        speakingGrades.complete(UUID.randomUUID(),Instant.now(),
+                new SpeakingGradeResult(attempt,learner,"FAILED",null,List.of(),null,null,null,code));
         grading.completeIfGraded(attempt);
     }
     private List<UUID> jobs(UUID attempt,String skill) { return jdbc.queryForList("SELECT j.id FROM test_examiner_reviews t JOIN grading_jobs j ON j.human_review_submission_id=t.review_submission_id WHERE t.attempt_id=? AND t.skill=? ORDER BY t.attempt_item_id", UUID.class,attempt,skill); }

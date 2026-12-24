@@ -1,6 +1,6 @@
 package com.ieltspath.assessment.application.usecase;
 
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -17,8 +17,8 @@ import static org.mockito.Mockito.when;
 class CourseGatePolicyIntegrationTest extends ExaminerIntegrationSupport {
     @Test void completedLlmGradeWaitsForExaminerAndRecordsComparison() throws Exception {
         UUID attempt = courseEssay();
-        learningGrades(attempt, new BigDecimal("6.0"), "Clear argument",
-                List.of(new EssayGradingCompletedV1.Criterion("TR", new BigDecimal("6"), "Develop examples")),
+        aiGrades(attempt, new BigDecimal("6.0"), "Clear argument",
+                List.of(new EssayGradeResult.Criterion("TR", new BigDecimal("6"), "Develop examples")),
                 List.of("Support claims"));
         assertEquals(0, count("SELECT count(*) FROM assessment_results WHERE attempt_id=?", attempt));
         assertEquals(1, count("SELECT count(*) FROM grading_jobs WHERE id=? AND reason='COURSE_GATE_POLICY'", humanJob(attempt)));
@@ -46,14 +46,14 @@ class CourseGatePolicyIntegrationTest extends ExaminerIntegrationSupport {
         UUID result=openClaimed(attempt);
         save(result,attempt,7.0);
         finalizeResult(result,examiner,200);
-        learningGrades(attempt, new BigDecimal("5.5"), "Late", List.of(), List.of());
+        aiGrades(attempt, new BigDecimal("5.5"), "Late", List.of(), List.of());
         assertEquals(1,count("SELECT count(*) FROM essay_grade_comparisons c JOIN learner_submissions l ON l.id=c.submission_id WHERE l.attempt_item_id=? AND llm_band=5.5 AND examiner_band=7.0",item(attempt)));
         assertEquals(1,eventCount(attempt));
     }
 
     @Test void failedLlmKeepsCoursePolicyAndExaminerCanFinishWithoutFabricatedComparison() throws Exception {
         UUID attempt=courseEssay();
-        learningFails(attempt, "NOT_CONFIGURED");
+        aiFails(attempt, "NOT_CONFIGURED");
         UUID job=humanJob(attempt);
         assertEquals("COURSE_GATE_POLICY",jdbc.queryForObject("SELECT reason FROM grading_jobs WHERE id=?",String.class,job));
         UUID result=openClaimed(attempt);

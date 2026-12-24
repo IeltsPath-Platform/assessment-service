@@ -54,7 +54,7 @@ public class EnqueueGateEssayGradingService {
 
     private com.ieltspath.assessment.application.service.EssayGradingDelegation essayGrading;
 
-    /** Hands the queued AI jobs to Learning's essay grader; absent, the local grader takes them. */
+    /** Sends the essays of the queued AI jobs to the grader. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setEssayGrading(com.ieltspath.assessment.application.service.EssayGradingDelegation essayGrading) {
         this.essayGrading = essayGrading;

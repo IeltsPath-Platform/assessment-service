@@ -1,7 +1,7 @@
 package com.ieltspath.assessment.application.service;
 
+import com.ieltspath.assessment.application.result.SpeakingGradeResult;
 import com.ieltspath.assessment.application.port.PlacementSpeakingGradeStore.RecordingItem;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 
@@ -51,21 +51,17 @@ public final class SpeakingGradeContract {
     }
 
     /** What Assessment keeps of a grade: the band and a short comment per criterion. Learning keeps the full detail. */
-    public static SpeakingGradingCompletedV1 toResult(SpeakingGradeCompletedV1 answer) {
+    public static SpeakingGradeResult toResult(SpeakingGradeCompletedV1 answer) {
         var data = answer.data();
         var grade = SpeakingGradeCompletedV1.GRADED.equals(data.status()) ? data.grade() : null;
-        SpeakingGradingCompletedV1.Data result;
         if (grade == null || grade.overallBand() == null) {
-            result = new SpeakingGradingCompletedV1.Data(data.subjectId(), data.userId(), SpeakingGradeCompletedV1.FAILED,
+            return new SpeakingGradeResult(data.subjectId(), data.userId(), SpeakingGradeCompletedV1.FAILED,
                     null, List.of(), null, null, null, failureCode(data.failureCode()));
-        } else {
-            result = new SpeakingGradingCompletedV1.Data(data.subjectId(), data.userId(), SpeakingGradeCompletedV1.GRADED,
-                    grade.overallBand(), grade.criteria().stream().map(criterion -> new SpeakingGradingCompletedV1.Criterion(
-                            criterion.code(), criterion.band(), criterion.comment())).toList(), grade.summary(),
-                    grade.rubricCode(), grade.rubricVersion(), null);
         }
-        return new SpeakingGradingCompletedV1(answer.eventId(), SpeakingGradingCompletedV1.EVENT_TYPE, answer.occurredAt(),
-                answer.source(), result);
+        return new SpeakingGradeResult(data.subjectId(), data.userId(), SpeakingGradeCompletedV1.GRADED, grade.overallBand(),
+                grade.criteria().stream().map(criterion -> new SpeakingGradeResult.Criterion(criterion.code(),
+                        criterion.band(), criterion.comment())).toList(), grade.summary(), grade.rubricCode(),
+                grade.rubricVersion(), null);
     }
 
     private static String failureCode(String code) {

@@ -1,12 +1,11 @@
 package com.ieltspath.assessment.infrastructure.persistence.adapter;
 
+import com.ieltspath.assessment.application.result.EssayGradeResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.assessment.application.port.EssayGradingStore;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -60,14 +59,6 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void delegate(EssayGradingRequestedV1 event, Instant now) {
-        var data = event.data();
-        data.items().forEach(item -> start(event.eventId(), item.attemptItemId(), data.userId(), now));
-        publish(event.eventId(), data.attemptId(), event.eventType(), event, event.occurredAt());
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public void delegate(WritingGradingRequestedV1 event, Instant now) {
         var data = event.data();
         start(event.eventId(), data.subjectId(), data.userId(), now);
@@ -113,7 +104,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
      */
     @Override
     @Transactional
-    public List<Ungraded> record(UUID eventId, EssayGradingCompletedV1.Data result, Instant now) {
+    public List<Ungraded> record(UUID eventId, EssayGradeResult result, Instant now) {
         int first = jdbc.update("""
                 INSERT INTO consumed_essay_grading_events(event_id, attempt_id) VALUES (?, ?)
                 ON CONFLICT DO NOTHING
@@ -121,7 +112,7 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
         if (first == 0) return List.of();
         List<Ungraded> ungraded = new java.util.ArrayList<>();
         for (var item : result.items()) {
-            if (EssayGradingCompletedV1.GRADED.equals(item.status())) {
+            if (EssayGradeResult.GRADED.equals(item.status())) {
                 List<UUID> completed = jdbc.query("""
                         UPDATE grading_jobs SET status = 'COMPLETED', llm_band = ?, llm_feedback = CAST(? AS JSONB),
                             prompt_version = ?, completed_at = ?, processing_started_at = NULL
@@ -199,8 +190,8 @@ public class JdbcEssayGradingStore implements EssayGradingStore {
         return "gate-essay:" + attemptItemId + ":ai";
     }
 
-    /** The same JSON the local grader stores, so every reader of an essay job keeps working. */
-    private String feedback(EssayGradingCompletedV1.Item item) {
+    /** The JSON every reader of an essay job expects. */
+    private String feedback(EssayGradeResult.Item item) {
         Map<String, Object> feedback = new LinkedHashMap<>();
         feedback.put("summary", item.summary());
         feedback.put("criteria", item.criteria().stream().map(criterion -> {
