@@ -6,6 +6,8 @@ import com.ieltspath.commonoutbox.UnpublishableEventException;
 import com.ieltspath.events.assessment.AssessmentCompletedV2;
 import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
+import com.ieltspath.events.grading.GradingMessaging;
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.core.Message;
@@ -75,6 +77,16 @@ class AssessmentOutboxPublisherTest {
         publisher.publish(event(HumanReviewCompletedV1.EVENT_TYPE, null));
 
         verify(rabbit).send(eq(AssessmentMessaging.EXCHANGE), eq(AssessmentMessaging.HUMAN_REVIEW_COMPLETED_ROUTING_KEY),
+                any(Message.class), any(CorrelationData.class));
+    }
+
+    @Test
+    void routesAnEssayToGradingServiceOnTheGradingExchange() {
+        brokerAcknowledges();
+
+        publisher.publish(event(WritingGradingRequestedV1.EVENT_TYPE, null));
+
+        verify(rabbit).send(eq(GradingMessaging.EXCHANGE), eq(GradingMessaging.WRITING_REQUESTED_ROUTING_KEY),
                 any(Message.class), any(CorrelationData.class));
     }
 

@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Applies what Learning sent back for an attempt's essays: graded essays are completed, the others are moved on at once
+ * Applies what the grader sent back for one or more essays of an attempt: graded essays are completed, the others are moved on at once
  * (an examiner, or no Writing score for a placement test), and the attempt is completed when nothing is left waiting.
  * It all happens in one transaction, so a result never half applies.
  */

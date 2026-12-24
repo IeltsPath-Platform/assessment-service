@@ -43,6 +43,9 @@ public interface GateEssayJobStore {
 
     void fail(UUID jobId, Instant now);
 
+    /** The items, of those given, whose essay was sent to AI grading, whether or not it got a grade. */
+    java.util.Set<UUID> itemsSentToAi(Collection<UUID> attemptItemIds);
+
     /** The AI jobs of the attempt's essays. */
     List<JobState> aiJobs(UUID attemptId);
 

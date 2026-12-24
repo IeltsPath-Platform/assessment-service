@@ -3,6 +3,7 @@ package com.ieltspath.assessment.application.usecase;
 import com.ieltspath.events.assessment.AssessmentCompletedV2;
 
 import com.ieltspath.assessment.application.event.AssessmentCompletedEventFactory;
+import com.ieltspath.assessment.application.port.GateEssayJobStore;
 
 import com.ieltspath.assessment.domain.aggregate.AssessmentAttempt;
 import com.ieltspath.assessment.domain.entity.AssessmentResult;
@@ -42,6 +43,7 @@ public class AssessmentResultCompleter {
     private final ErrorAnalysisItemRepository errors;
     private final OutboxEventRepository outbox;
     private final AssessmentCompletedEventFactory events;
+    private final GateEssayJobStore essayJobs;
     private final com.fasterxml.jackson.databind.ObjectMapper json;
 
     public AssessmentResultCompleter(AssessmentResultRepository results,
@@ -49,13 +51,15 @@ public class AssessmentResultCompleter {
                                      ItemResultKnowledgeJudgmentRepository judgments,
                                      ErrorAnalysisItemRepository errors,
                                      OutboxEventRepository outbox,
-                                     AssessmentCompletedEventFactory events, com.fasterxml.jackson.databind.ObjectMapper json) {
+                                     AssessmentCompletedEventFactory events, GateEssayJobStore essayJobs,
+                                     com.fasterxml.jackson.databind.ObjectMapper json) {
         this.results = results;
         this.knowledgeSnapshot = knowledgeSnapshot;
         this.judgments = judgments;
         this.errors = errors;
         this.outbox = outbox;
         this.events = events;
+        this.essayJobs = essayJobs;
         this.json = json;
     }
 
@@ -86,7 +90,7 @@ public class AssessmentResultCompleter {
         UUID eventId = UUID.randomUUID();
         var event = events.create(eventId, now, attempt, completed, items, graded,
                 knowledgeSnapshot.findByAttemptItemIds(itemIds), judgments.findByItemResultIds(itemResultIds),
-                errors.findByResultId(completed.id()), pendingItems, awaitingExaminer);
+                errors.findByResultId(completed.id()), pendingItems, awaitingExaminer, essayJobs.itemsSentToAi(itemIds));
         outbox.save(OutboxEvent.pending(eventId, AGGREGATE_TYPE, completed.id().toString(),
                 AssessmentCompletedV2.EVENT_TYPE, events.toJson(event), now));
         return completed;

@@ -37,17 +37,20 @@ public class AssessmentCompletedEventFactory {
                                         List<AttemptItemKnowledgePoint> snapshot, List<ItemResultKnowledgeJudgment> judgments,
                                         List<ErrorAnalysisItem> errors, Set<UUID> pendingItems) {
         return create(eventId, occurredAt, attempt, result, items, itemResults, snapshot, judgments, errors, pendingItems,
-                false);
+                false, Set.of());
     }
 
     /**
      * @param awaitingExaminer only for a placement test: an examiner still grades one of its skills, so the version is
      *                         partial and a later one completes it
+     * @param essaysSentToAi   attempt items whose essay was sent to AI grading; the event names them, because Learning
+     *                         counts an essay differently from other items
      */
     public AssessmentCompletedV2 create(UUID eventId, Instant occurredAt, AssessmentAttempt attempt,
                                         AssessmentResult result, List<AttemptItem> items, List<ItemResult> itemResults,
                                         List<AttemptItemKnowledgePoint> snapshot, List<ItemResultKnowledgeJudgment> judgments,
-                                        List<ErrorAnalysisItem> errors, Set<UUID> pendingItems, boolean awaitingExaminer) {
+                                        List<ErrorAnalysisItem> errors, Set<UUID> pendingItems, boolean awaitingExaminer,
+                                        Set<UUID> essaysSentToAi) {
         Map<UUID, ItemResult> resultByItem = itemResults.stream()
                 .collect(Collectors.toMap(ItemResult::attemptItemId, value -> value));
         Map<UUID, List<AttemptItemKnowledgePoint>> snapshotByItem = snapshot.stream()
@@ -85,7 +88,7 @@ public class AssessmentCompletedEventFactory {
                     .toList();
             eventItems.add(new AssessmentCompletedV2.ItemResult(graded.id(), item.questionVersionId(), graded.correct(),
                     decimal(graded.score()), decimal(graded.maxScore()), mappings, graded.durationMilliseconds(),
-                    errorByItemResult.get(graded.id())));
+                    errorByItemResult.get(graded.id()), essaysSentToAi.contains(item.id()) ? Boolean.TRUE : null));
         }
 
         return new AssessmentCompletedV2(eventId, AssessmentCompletedV2.EVENT_TYPE, occurredAt,

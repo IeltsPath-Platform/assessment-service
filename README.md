@@ -7,7 +7,8 @@ Assessment Service owns assessment attempts and their local assessment history. 
 The service currently supports:
 
 - creating attempts from a published Content package version, reading, submitting, expiring, and saving responses;
-- grading objective (`CHOICE`/`FILL`) attempts automatically at submit, and essays in `TOPIC_GATE`/`COURSE_GATE` with the configured LLM;
+- grading objective (`CHOICE`/`FILL`) attempts automatically at submit, and essays with the AI of
+  grading-service;
 - the learner result view and the human grading flow for everything else;
 - creating learner submissions and local grading job state;
 - creating video practice attempts.
@@ -89,8 +90,10 @@ deploy Access before Assessment. Full rules, errors and settings: [mock-exam-v1]
   the outbox row, all in the submit transaction. A repeated submit changes nothing.
 - **Topic/course gate essays:** a submitted essay is queued for free background AI grading after the attempt is
   submitted. Essay answers use the `passBand` captured in the answer snapshot; an omitted essay scores zero. The result
-  and `AssessmentCompleted.v2` outbox row are written after all submitted essays finish grading. Missing LLM settings,
-  provider errors, invalid replies, or a reached daily quota create a queued human-review job. `MOCK` Writing and
+  and `AssessmentCompleted.v2` outbox row are written after all submitted essays finish grading. Essays go to
+  grading-service, one `grading.writing-requested.v1` request each, and `WritingGradingCompletedListener` applies each
+  answer once. A grading that failed, a reached daily quota, or an essay the grader cannot use creates a queued
+  human-review job. `MOCK` Writing and
   Speaking are graded by AI when the exam ends (see "Mock exams").
 - **Human:** other ungradable items are left for graders to complete through the endpoints below.
 - Submitting after the deadline (see "Deadline" above) commits `EXPIRED` and returns `409 ATTEMPT_EXPIRED`.
@@ -180,7 +183,8 @@ The service owns the `assessment_db` PostgreSQL database. Flyway migrations are 
 - `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`
 - `CONTENT_SERVICE_URL`
 - `ASSESSMENT_OUTBOX_RELAY_ENABLED` (default `true`)
-- `ASSESSMENT_ESSAY_GRADING_STUCK_AFTER` (default `PT10M`) and `ASSESSMENT_ESSAY_GRADING_RESEND_LIMIT` (default `2`): how long a request Learning has not answered waits, and how many times it is sent again before an examiner takes the essay. Assessment has no LLM settings: Learning grades the essays of every test.
+- `ASSESSMENT_ESSAY_GRADING_STUCK_AFTER` (default `PT10M`) and `ASSESSMENT_ESSAY_GRADING_RESEND_LIMIT` (default `2`): how long a request without an answer waits, and how many times it is sent again before an examiner takes the essay.
+- `ASSESSMENT_GRADING_SERVICE_WRITING_ENABLED` (default `true` in the config repository): grading-service grades the essays of every test and must run too; Learning keeps the detailed grade the learner reads. `false` sends the essays to Learning's own grader instead. Essays already sent get their answer from where they were sent. Assessment has no LLM settings.
 
 The service imports configuration from Config Server and registers with Eureka using the shared project runtime configuration. Do not put credentials or JWT secret values in source or documentation.
 

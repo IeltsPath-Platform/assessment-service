@@ -193,6 +193,17 @@ public class JdbcGateEssayJobStore implements GateEssayJobStore {
     }
 
     @Override
+    public java.util.Set<UUID> itemsSentToAi(Collection<UUID> attemptItemIds) {
+        if (attemptItemIds == null || attemptItemIds.isEmpty()) return java.util.Set.of();
+        return java.util.Set.copyOf(jdbc.query("""
+                SELECT DISTINCT ls.attempt_item_id FROM learner_submissions ls
+                JOIN grading_jobs gj ON gj.submission_id = ls.id
+                WHERE ls.attempt_item_id IN (:itemIds) AND gj.grading_mode = 'AI' AND gj.delegation_event_id IS NOT NULL
+                """, new MapSqlParameterSource("itemIds", attemptItemIds),
+                (rs, rowNum) -> rs.getObject("attempt_item_id", UUID.class)));
+    }
+
+    @Override
     public List<JobState> aiJobs(UUID attemptId) {
         return jdbc.query("""
                 SELECT ai.id AS attempt_item_id, gj.status, gj.llm_band, gj.llm_feedback::text AS llm_feedback,
