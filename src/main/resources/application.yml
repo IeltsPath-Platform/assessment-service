@@ -1,6 +1,4 @@
-server:
-  port: ${SERVER_PORT:8083}
-
+# Bootstrap only; runtime settings are in Config Repo: assessment-service.yaml.
 spring:
   application:
     name: assessment-service
@@ -11,9 +9,6 @@ spring:
       - optional:file:../../.env[.properties]
   cloud:
     config:
-      # Never start on built-in defaults (localhost Redis, RabbitMQ, URLs): with fail-fast the optional
-      # configserver import above fails startup when the server cannot be reached. Retry rides out a
-      # config-server restart (~33 s). Tests and offline runs opt out with spring.cloud.config.enabled=false.
       fail-fast: true
       retry:
         initial-interval: 1000
